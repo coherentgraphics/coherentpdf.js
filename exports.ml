@@ -43,7 +43,7 @@ let range_of_array a =
 
 (* Pdfio.rawbytes to JavaScript typed array *)
 let data_out x =
-  Typed_array.from_genarray (Bigarray.genarray_of_array1 x)
+  Typed_array.from_genarray Typed_array.Int8_unsigned (Bigarray.genarray_of_array1 x)
 
 (* Javascript typed array to Pdfio.rawbytes *)
 let data_in x =
@@ -170,8 +170,6 @@ let _ =
          let ret = Js.string (Cpdf.stringOfPagespec pdf range) in
            Cpdf.deleterange range;
            checkerror ret
-       method validatePagespec pagespec =
-         checkerror_bool (Cpdf.validatePagespec (Js.to_string pagespec))
        method ptOfCm x =
          checkerror (Cpdf.ptOfCm x)
        method ptOfMm x =
@@ -542,7 +540,7 @@ let _ =
        method addTextSimple pdf range text anchor p1 p2 font fontsize =
          let range = range_of_array range in
          let ret =
-           Cpdf.addText false pdf range (Js.to_string text) anchor p1 p2 1.0 0 (Js.to_string font) fontsize 0. 0. 0. false false false 1.0 Cpdfaddtext.LeftJustify false false "" 0.0 false
+           Cpdf.addText false pdf range (Js.to_string text) anchor p1 p2 1.0 0 (Js.to_string font) fontsize 0. 0. 0. false false false 1.0 Cpdfutil.LeftJustify false false "" 0.0 false
          in
            Cpdf.deleterange range;
            checkerror_unit ret

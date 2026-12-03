@@ -1,8 +1,7 @@
-//Provides: camlpdf_caml_aes_cook_encrypt_key 
-//Requires: camlpdf_caml_aes_cook_decrypt_key 
+//Provides: camlpdf_caml_aes_cook_encrypt_key
+//Requires: camlpdf_caml_aes_cook_decrypt_key
 function camlpdf_caml_aes_cook_encrypt_key(s)
 {
-  //console.log('camlpdf_caml_aes_cook_encrypt_key');
   return camlpdf_caml_aes_cook_decrypt_key(s);
 }
 
@@ -12,80 +11,72 @@ function camlpdf_caml_aes_cook_encrypt_key(s)
 var cpdf_aes;
 
 //Provides: camlpdf_caml_aes_cook_decrypt_key
-//Requires: caml_array_of_bytes
-//Requires: caml_bytes_of_array
+//Requires: caml_uint8_array_of_string
+//Requires: caml_string_of_uint8_array
 function camlpdf_caml_aes_cook_decrypt_key(s)
 {
-  //console.log('camlpdf_caml_aes_cook_decrypt_key');
-  var s2 = caml_array_of_bytes(s);
-  var key = cpdf_sjcl.codec.bytes.toBits(s2);
+  var s2 = caml_uint8_array_of_string(s);
+  var key = cpdf_sjcl.codec.bytes.toBits(Array.from(s2));
   cpdf_aes = new cpdf_sjcl.cipher.aes(key);
-  var ba2 = Uint8Array.from(s2);
-  return caml_bytes_of_array(ba2);
+  return caml_string_of_uint8_array(s2);
+}
+
+//Provides: camlpdf_caml_aes_block
+//Requires: caml_bytes_unsafe_get
+//Requires: caml_bytes_unsafe_set
+//Process one 16-byte AES block from src at src_ofs into dst at dst_ofs.
+function camlpdf_caml_aes_block(encrypt, src, src_ofs, dst, dst_ofs)
+{
+  var srcbytes = new Array(16);
+  for (var i = 0; i < 16; i++) srcbytes[i] = caml_bytes_unsafe_get(src, src_ofs + i);
+  var srcbits = cpdf_sjcl.codec.bytes.toBits(srcbytes);
+  var out = cpdf_sjcl.codec.bytes.fromBits(encrypt ? cpdf_aes.encrypt(srcbits) : cpdf_aes.decrypt(srcbits));
+  for (var i = 0; i < 16; i++) caml_bytes_unsafe_set(dst, dst_ofs + i, out[i]);
+  return 0;
 }
 
 //Provides: camlpdf_caml_aes_encrypt
-//Requires: caml_array_of_bytes
+//Requires: camlpdf_caml_aes_block
+//ckey is irrelevant here, since stored in global cpdf_aes above
 function camlpdf_caml_aes_encrypt(ckey, src, src_ofs, dst, dst_ofs)
 {
-  //console.log('camlpdf_caml_aes_encrypt');
-  var srcbytes = caml_array_of_bytes(src);
-  var srcbits = cpdf_sjcl.codec.bytes.toBits(srcbytes);
-  var encrypted = cpdf_aes.encrypt(srcbits);
-  dst.t = 4;
-  dst.c = cpdf_sjcl.codec.bytes.fromBits(encrypted);
-  dst.l = src.l;
+  return camlpdf_caml_aes_block(true, src, src_ofs, dst, dst_ofs);
 }
 
 //Provides: camlpdf_caml_aes_decrypt
-//Requires: caml_array_of_bytes
+//Requires: camlpdf_caml_aes_block
 //ckey is irrelevant here, since stored in global cpdf_aes above
 function camlpdf_caml_aes_decrypt(ckey, src, src_ofs, dst, dst_ofs)
 {
-  //console.log('camlpdf_caml_aes_decrypt');
-  var srcbytes = caml_array_of_bytes(src);
-  var srcbits = cpdf_sjcl.codec.bytes.toBits(srcbytes);
-  var plaintext = cpdf_aes.decrypt(srcbits);
-  dst.t = 4;
-  dst.c = cpdf_sjcl.codec.bytes.fromBits(plaintext);
-  dst.l = src.l;
+  return camlpdf_caml_aes_block(false, src, src_ofs, dst, dst_ofs);
+}
+
+//Provides: camlpdf_caml_hash
+//Requires: caml_uint8_array_of_string
+//Requires: caml_string_of_uint8_array
+function camlpdf_caml_hash(alg, src)
+{
+  var hash = cpdf_crypto.createHash(alg).update(caml_uint8_array_of_string(src));
+  return caml_string_of_uint8_array(new Uint8Array(hash.digest()));
 }
 
 //Provides: camlpdf_caml_sha256
-//Requires: caml_bytes_of_array
-//Requires: caml_array_of_bytes
+//Requires: camlpdf_caml_hash
 function camlpdf_caml_sha256(src)
-{ 
-  //console.log('camlpdf_caml_sha256');
-  var hash = cpdf_crypto.createHash('sha256').update(caml_array_of_bytes(src));
-  var hashedbytes = hash.digest().buffer;
-  var arr = new Uint8Array(hashedbytes);
-  var r = caml_bytes_of_array(arr);
-  return r;
+{
+  return camlpdf_caml_hash('sha256', src);
 }
 
 //Provides: camlpdf_caml_sha384
-//Requires: caml_bytes_of_array
-//Requires: caml_array_of_bytes
+//Requires: camlpdf_caml_hash
 function camlpdf_caml_sha384(src)
 {
-  //console.log('camlpdf_caml_sha384');
-  var hash = cpdf_crypto.createHash('sha384').update(caml_array_of_bytes(src));
-  var hashedbytes = hash.digest().buffer;
-  var arr = new Uint8Array(hashedbytes);
-  var r = caml_bytes_of_array(arr);
-  return r;
+  return camlpdf_caml_hash('sha384', src);
 }
 
 //Provides: camlpdf_caml_sha512
-//Requires: caml_bytes_of_array
-//Requires: caml_array_of_bytes
+//Requires: camlpdf_caml_hash
 function camlpdf_caml_sha512(src)
 {
-  //console.log('camlpdf_caml_sha512');
-  var hash = cpdf_crypto.createHash('sha512').update(caml_array_of_bytes(src));
-  var hashedbytes = hash.digest().buffer;
-  var arr = new Uint8Array(hashedbytes);
-  var r = caml_bytes_of_array(arr);
-  return r;
+  return camlpdf_caml_hash('sha512', src);
 }

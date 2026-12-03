@@ -1,21 +1,23 @@
 # Build coherentpdf.js
-PDFMODS = pdfe pdfutil pdfio pdftransform pdfunits pdfpaper pdfcryptprimitives \
-  pdf pdfcrypt pdfflate pdfcodec pdfwrite pdfgenlex pdfread pdfjpeg pdfops \
-  pdfdest pdfmarks pdfpagelabels pdfpage pdfannot pdffun pdfspace pdfimage \
-  pdfafm pdfafmdata pdfglyphlist pdftext pdfstandard14  \
-  pdfdate pdfocg pdfmerge \
+PDFMODS = pdfe pdfutil pdfio pdftransform pdfunits pdfpaper \
+  pdfcryptprimitives pdf pdfcrypt pdfflate pdfcodec pdfwrite pdfgenlex \
+  pdfread pdfjpeg pdfops pdfdest pdfmarks pdfpagelabels pdftree pdfst pdfpage \
+  pdfannot pdffun pdfspace pdfimage pdfafm pdfafmdata pdfglyphlist pdfcmapdata \
+  pdfcmap pdftext pdfstandard14 pdfdate pdfocg pdfmerge \
   cpdfyojson cpdfxmlm \
-  cpdfunicodedata cpdferror cpdfdebug cpdfjson cpdfstrftime cpdfcoord \
-  cpdfattach cpdfpagespec cpdfposition cpdfpresent cpdfmetadata \
-  cpdfbookmarks cpdfpage cpdftruetype cpdfremovetext cpdfextracttext \
+  cpdfutil cpdfunicodedata cpdferror cpdfdebug cpdfjson cpdfstrftime \
+  cpdfcoord cpdfattach cpdfpagespec cpdfposition cpdfpresent cpdfmetadata \
+  cpdfbookmarks cpdfpage cpdftruetype cpdfremovetext \
   cpdfembed cpdffont cpdftype cpdfaddtext cpdfpad cpdfocg \
-  cpdfsqueeze cpdfdraft cpdfspot cpdfpagelabels cpdfcreate cpdfannot \
-  cpdfxobject cpdfimpose cpdfchop cpdftweak cpdftexttopdf cpdftoc \
-  cpdfjpeg cpdfjpeg2000 cpdfpng cpdfimage cpdfdraw cpdfcomposition \
-  cpdfshape cpdfcolours cpdfdrawcontrol cpdfcommand \
+  cpdfdraft cpdfspot cpdfpagelabels cpdfcreate cpdfxobject \
+  cpdfimpose cpdfchop cpdftweak cpdfprinttree cpdfua cpdftexttopdf cpdfannot \
+  cpdftoc cpdfjpeg cpdfjpeg2000 cpdfpng cpdfimage cpdfdraw \
+  cpdfcomposition cpdfcontent cpdfsqueeze cpdfshape cpdfcolours \
+  cpdfdrawcontrol cpdfjs cpdfportfolio cpdfclip cpdfredact cpdfrasterize \
+  cpdfcommand \
   cpdf
 
-SOURCES = flatestubs.c rijndael-alg-fst.c stubs-aes.c sha2.c stubs-sha2.c \
+SOURCES = gpc.c gpcml.c flatestubs.c rijndael-alg-fst.c stubs-aes.c sha2.c stubs-sha2.c \
 	  $(foreach x,$(PDFMODS),$(x).ml $(x).mli) exports.ml
 
 PACKS = unix js_of_ocaml js_of_ocaml-ppx

@@ -165,12 +165,6 @@ rejected).
 @return {array} page range */
 function parsePagespec(pdf, pagespec) {}
 
-/** Validates a page specification so far as is possible in the absence of
-the actual document. Result is true if valid.
-@arg {string} pagespec Page specification
-@return {boolean} validity or otherwise of page specification */
-function validatePagespec(pagespec) {}
-
 /** Builds a page specification from a page range. For example, the range
 containing 1,2,3,6,7,8 in a document of 8 pages might yield "1-3,6-end"
 @arg {pdf} pdf PDF document
