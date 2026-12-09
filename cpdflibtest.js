@@ -1,7 +1,34 @@
+// Uses every function in coherentpdf.js. A port of cpdflibtest.c, producing
+// the same output where possible.
 const cpdf = require('./coherentpdf.js');
-var fs = require("fs");
+const fs = require('fs');
 
-//CHAPTER 0. Preliminaries
+// Booleans are printed as integers, as in the C test.
+function n(b) { return b ? 1 : 0; }
+
+// Bytes from a string, and a string from bytes.
+function bytes(s) { return new Uint8Array(Buffer.from(s)); }
+function str(d) { return Buffer.from(d).toString(); }
+
+// Errors are raised as exceptions. Extract the message.
+function errstr(e) {
+  if (Array.isArray(e) && e.length >= 3) return String(e[2]);
+  if (e && e.message) return e.message;
+  return String(e);
+}
+
+// Run a function, printing any error as the C test's prerr() would.
+function prerr(f) {
+  try { return f(); } catch (e) { console.log("(1 | %s)", errstr(e)); }
+}
+
+// Run a function which is expected to fail.
+function expected(f) {
+  try { f(); console.log("(expected error) "); }
+  catch (e) { console.log("(expected error) (1 | %s)", errstr(e)); }
+}
+
+/* CHAPTER 0. Preliminaries */
 console.log("***** CHAPTER 0. Preliminaries");
 console.log("---cpdf_startup()");
 console.log("---cpdf_version()");
@@ -18,34 +45,26 @@ console.log("---cpdf_JSONUTF8()");
 cpdf.jsonUTF8(true);
 console.log("---cpdf_clearError()");
 
-
-// CHAPTER 1. Basics
+/* CHAPTER 1. Basics */
 console.log("***** CHAPTER 1. Basics");
 console.log("---cpdf_fromFile()");
-var pdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var f = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 console.log("---cpdf_fromFileLazy()");
-var pdf2 = cpdf.fromFileLazy("testinputs/cpdflibmanual.pdf", "");
+var f2 = cpdf.fromFileLazy("testinputs/cpdflibmanual.pdf", "");
 console.log("---cpdf_toMemory()");
-var mempdf = cpdf.toMemory(pdf, false, false);
-//console.log("---cpdf_pagesFastMemory()");
-//var pagesfastmem = cpdf.pagesFastMemory("", mempdf);
-//console.log("Pages = %i", pagesfastmem);
+var buf = cpdf.toMemory(f, false, false);
 console.log("---cpdf_fromMemory()");
-var frommem = cpdf.fromMemory(mempdf, "");
+var frommem = cpdf.fromMemory(buf, "");
 cpdf.toFile(frommem, "testoutputs/01fromMemory.pdf", false, false);
 console.log("---cpdf_fromMemoryLazy()");
-var frommemlazy = cpdf.fromMemoryLazy(mempdf, "");
+var frommemlazy = cpdf.fromMemoryLazy(buf, "");
 cpdf.toFile(frommemlazy, "testoutputs/01fromMemoryLazy.pdf", false, false);
-var pdf3 = cpdf.blankDocument(153.5, 234.2, 50);
-var pdf4 = cpdf.blankDocumentPaper(cpdf.a4landscape, 50);
-console.log("---cpdf: enumerate PDFs");
-var n = cpdf.startEnumeratePDFs();
-for (x = 0; x < n; x++)
-{
-    var key = cpdf.enumeratePDFsKey(x);
-    var info = cpdf.enumeratePDFsInfo(x);
-}
-cpdf.endEnumeratePDFs();
+cpdf.deletePdf(f);
+cpdf.deletePdf(f2);
+f2 = frommem;
+console.log("---cpdf_enumeratePDFs()");
+var pdfkeys = cpdf.enumeratePDFs();
+console.log("There are %i PDFs", pdfkeys.length);
 console.log("---cpdf_ptOfIn()");
 console.log("One inch is %s points", cpdf.ptOfIn(1.0).toFixed(6));
 console.log("---cpdf_ptOfCm()");
@@ -58,710 +77,612 @@ console.log("---cpdf_cmOfPt()");
 console.log("One point is %s centimetres", cpdf.cmOfPt(1.0).toFixed(6));
 console.log("---cpdf_mmOfPt()");
 console.log("One point is %s millimetres", cpdf.mmOfPt(1.0).toFixed(6));
-console.log("---cpdf_range()");
-var range = cpdf.range(1, 10);
-console.log("---cpdf_all()");
-var all = cpdf.all(pdf3);
-console.log("---cpdf_even()");
-var even = cpdf.even(all);
-console.log("---cpdf_odd()");
-var odd = cpdf.odd(all);
-console.log("---cpdf_rangeUnion()");
-var union = cpdf.rangeUnion(even, odd);
-console.log("---cpdf_difference()");
-var diff = cpdf.difference(even, odd);
-console.log("---cpdf_removeDuplicates()");
-var revdup = cpdf.removeDuplicates(even);
-console.log("---cpdf_rangeLength()");
-var length = cpdf.rangeLength(even);
-console.log("---cpdf_rangeGet()");
-var rangeget = cpdf.rangeGet(even, 1);
-console.log("---cpdf_rangeAdd()");
-var rangeadd = cpdf.rangeAdd(even, 20);
-console.log("---cpdf_isInRange()");
-var isin = cpdf.isInRange(even, 2);
 console.log("---cpdf_parsePagespec()");
-var r = cpdf.parsePagespec(pdf3, "1-5");
-console.log("---cpdf_stringOfPagespec()");
-var ps = cpdf.stringOfPagespec(pdf3, r);
-console.log("String of pagespec is %s", ps);
-console.log("---cpdf_blankRange()");
-var b = cpdf.blankRange();
-pdf10 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var pages = cpdf.parsePagespec(f2, "1-3,end");
+console.log("1-3,end is %s", pages.join(" "));
+console.log("---cpdf_validatePagespec()");
+console.log("Validating 1-3,end: %i", n(cpdf.validatePagespec("1-3,end")));
+console.log("Validating 1-3,,: %i", n(cpdf.validatePagespec("1-3,,")));
 console.log("---cpdf_pages()");
-var pages = cpdf.pages(pdf10);
-console.log("Pages = %i", pages);
+console.log("Pages = %i", cpdf.pages(f2));
 console.log("---cpdf_pagesFast()");
-var pagesfast = cpdf.pagesFast("", "testinputs/cpdflibmanual.pdf");
-console.log("Pages = %i", pagesfast);
+console.log("Pages = %i", cpdf.pagesFast("", "testinputs/cpdflibmanual.pdf"));
 console.log("---cpdf_toFile()");
-cpdf.toFile(pdf10, "testoutputs/01tofile.pdf", false, false);
+var fout = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.toFile(fout, "testoutputs/01tofile.pdf", false, false);
+console.log("---cpdf_toFile() linearized");
+cpdf.toFile(fout, "testoutputs/01tofilelinearized.pdf", true, false);
+console.log("islinearized:%i", n(cpdf.isLinearized("testoutputs/01tofilelinearized.pdf")));
+console.log("---cpdf_toMemory() linearized");
+var linbuf = cpdf.toMemory(fout, true, false);
+var linpdf = cpdf.fromMemory(linbuf, "");
+console.log("Pages = %i", cpdf.pages(linpdf));
+cpdf.deletePdf(linpdf);
+console.log("---cpdf_toFileEncrypted() linearized");
+var linenc = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.toFileEncrypted(linenc, cpdf.aes256bitisotrue, [cpdf.noEdit], "owner", "user", true, false,
+                     "testoutputs/01tofilelinearizedencrypted.pdf");
+console.log("islinearized:%i", n(cpdf.isLinearized("testoutputs/01tofilelinearizedencrypted.pdf")));
+cpdf.deletePdf(linenc);
 console.log("---cpdf_toFileExt()");
-cpdf.toFileExt(pdf10, "testoutputs/01tofileext.pdf", false, true, true, true, true);
-//console.log("---cpdf_toMemoryExt()");
-//var extpdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-//var memext = cpdf.toMemoryExt(extpdf, false, true, true, true, true);
-//console.log("length of memext = %i\n", memext.length);
+cpdf.toFileExt(fout, "testoutputs/01tofileext.pdf", false, true, true, true, true);
+cpdf.deletePdf(f2);
+cpdf.deletePdf(fout);
+var f3 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 console.log("---cpdf_isEncrypted()");
-var isenc = cpdf.isEncrypted(pdf10);
-console.log("isencrypted:%i", isenc ? 1 : 0);
+console.log("isencrypted:%i", n(cpdf.isEncrypted(f3)));
 console.log("---cpdf_isLinearized()");
-var lin = cpdf.isLinearized("testinputs/cpdfmanual.pdf");
-console.log("islinearized:%i", lin ? 1 : 0);
+console.log("islinearized:%i", n(cpdf.isLinearized("testinputs/cpdflibmanual.pdf")));
 console.log("---cpdf_hasObjectStreams()");
-var objstm = cpdf.hasObjectStreams(pdf10);
-console.log("hasObjectStreams:%i", objstm ? 1 : 0);
+console.log("hasObjectStreams:%i", n(cpdf.hasObjectStreams(f3)));
 console.log("---cpdf_id1()");
-var id1 = cpdf.id1(pdf);
-var id2 = cpdf.id2(pdf);
-console.log("id1:%s", id1);
+console.log("id1:%s", cpdf.id1(f3));
 console.log("---cpdf_id2()");
-console.log("id2:%s", id2);
+console.log("id2:%s", cpdf.id2(f3));
 console.log("---cpdf_hasAcroForm()");
-var acroform = cpdf.hasAcroForm(pdf);
-console.log("hasAcroForm:%i", acroform ? 1 : 0);
-console.log("---cpdf_startGetSubformats()");
-var nsubformats = cpdf.startGetSubformats(pdf);
-console.log("n subformats: %i", nsubformats);
-console.log("---cpdf_getSubformat()");
-for (x = 0; x < nsubformats; x++)
-{
-    console.log("Subformat: %s", cpdf.getSubformat(x));
-}
-console.log("---cpdf_endGetSubformats()");
-cpdf.endGetSubformats();
-var pdf400 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var pdf401 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var permissions = [cpdf.noEdit];
+console.log("hasAcroForm:%i", n(cpdf.hasAcroForm(f3)));
+console.log("---cpdf_getSubformats()");
+var subs = cpdf.getSubformats(f3);
+console.log("n subformats: %i", subs.length);
+for (var x = 0; x < subs.length; x++) console.log("Subformat: %s", subs[x]);
 console.log("---cpdf_toFileEncrypted()");
-cpdf.toFileEncrypted(pdf400, cpdf.pdf40bit, permissions, "owner", "user", false, false, "testoutputs/01encrypted.pdf");
+var permissions = [cpdf.noEdit];
+var encmethod = cpdf.pdf40bit;
+cpdf.toFileEncrypted(f3, encmethod, permissions, "owner", "user", false, false, "testoutputs/01encrypted.pdf");
 console.log("---cpdf_toFileEncryptedExt()");
-cpdf.toFileEncryptedExt(pdf401, cpdf.pdf40bit, permissions, "owner", "user", false, false, true, true, true, "testoutputs/01encryptedext.pdf");
-
-//var pdf400m = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-//var pdf401m = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-//console.log("---cpdf_toMemoryEncrypted()");
-//var pdf400m2 = cpdf.toMemoryEncrypted(pdf400, cpdf.pdf40bit, permissions, "owner", "user", false, false);
-//console.log("length of pdf400m2 = %i\n", pdf400m2.length);
-//console.log("---cpdf_toMemoryEncryptedExt()");
-//var pdf401m2 = cpdf.toMemoryEncryptedExt(pdf401, cpdf.pdf40bit, permissions, "owner", "user", false, false, true, true, true);
-//console.log("length of pdf401m2 = %i\n", pdf401m2.length);
-
-console.log("---cpdf_hasPermission()");
+cpdf.toFileEncryptedExt(f3, encmethod, permissions, "owner", "user", false, false, true, true, true,
+                        "testoutputs/01encryptedext.pdf");
+cpdf.deletePdf(f3);
 var pdfenc = cpdf.fromFile("testoutputs/01encrypted.pdf", "user");
-var hasnoedit = cpdf.hasPermission(pdfenc, cpdf.noEdit);
-var hasnocopy = cpdf.hasPermission(pdfenc, cpdf.noCopy);
-console.log("Haspermission %d, %d", hasnoedit ? 1 : 0, hasnocopy ? 1 : 0);
+console.log("---cpdf_hasPermission()");
+console.log("Haspermission %i, %i", n(cpdf.hasPermission(pdfenc, cpdf.noEdit)),
+            n(cpdf.hasPermission(pdfenc, cpdf.noCopy)));
 console.log("---cpdf_encryptionKind()");
-var enckind = cpdf.encryptionKind(pdfenc);
-console.log("encryption kind is %d", enckind);
+console.log("encryption kind is %i", cpdf.encryptionKind(pdfenc));
 console.log("---cpdf_decryptPdf()");
-cpdf.decryptPdf(pdf10, "");
+cpdf.decryptPdf(pdfenc, "user");
 console.log("---cpdf_decryptPdfOwner()");
-cpdf.decryptPdfOwner(pdf10, "");
-cpdf.deletePdf(pdf);
-cpdf.deletePdf(pdf2);
-cpdf.deletePdf(pdf3);
-cpdf.deletePdf(pdf4);
-cpdf.deletePdf(pdf10);
-cpdf.deletePdf(pdf400);
-cpdf.deletePdf(pdf401);
-cpdf.deletePdf(pdfenc);
-cpdf.deletePdf(pdf);
-cpdf.deletePdf(pdf);
-cpdf.deletePdf(frommem);
+var pdfenc3 = cpdf.fromFile("testoutputs/01encrypted.pdf", "");
+cpdf.decryptPdfOwner(pdfenc3, "owner");
 cpdf.deletePdf(frommemlazy);
+cpdf.deletePdf(pdfenc);
+cpdf.deletePdf(pdfenc3);
 
-// CHAPTER 2. Merging and Splitting
+/* CHAPTER 2. Merging and Splitting */
 console.log("***** CHAPTER 2. Merging and Splitting");
-var pdf11 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var selectrange = cpdf.range(1, 3);
+var mergepdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var pdfs = [mergepdf, mergepdf, mergepdf];
 console.log("---cpdf_mergeSimple()");
-var arr = [pdf11, pdf11, pdf11];
-var merged = cpdf.mergeSimple(arr);
-cpdf.toFile(merged, "testoutputs/02merged.pdf", false, true);
+var merged = cpdf.mergeSimple(pdfs);
+cpdf.toFile(merged, "testoutputs/02merged.pdf", false, false);
 console.log("---cpdf_merge()");
-var merged2 = cpdf.merge(arr, false, false);
-cpdf.toFile(merged2, "testoutputs/02merged2.pdf", false, true);
+var merged2 = cpdf.merge(pdfs, false, false);
+cpdf.toFile(merged2, "testoutputs/02merged2.pdf", false, false);
 console.log("---cpdf_mergeSame()");
-var all = cpdf.all(pdf11);
-var ranges = [all, all, all];
-var merged3 = cpdf.mergeSame(arr, false, false, ranges);
+var merged3 = cpdf.mergeSame(pdfs, false, false, ["all", "all", "all"]);
 cpdf.toFile(merged3, "testoutputs/02merged3.pdf", false, false);
 console.log("---cpdf_selectPages()");
-var pdf12 = cpdf.selectPages(pdf11, selectrange);
-cpdf.toFile(pdf12, "testoutputs/02selected.pdf", false, false);
-cpdf.deletePdf(pdf11);
-cpdf.deletePdf(arr);
+var selected = cpdf.selectPages(mergepdf, "1-3");
+cpdf.toFile(selected, "testoutputs/02selected.pdf", false, false);
+cpdf.deletePdf(mergepdf);
 cpdf.deletePdf(merged);
 cpdf.deletePdf(merged2);
 cpdf.deletePdf(merged3);
-cpdf.deletePdf(pdf12);
-
-// CHAPTER 3. Pages
-console.log("***** CHAPTER 3. Pages");
-var pagespdf1 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r1 = cpdf.all(pagespdf1);
-var pagespdf2 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r2 = cpdf.all(pagespdf2);
-var pagespdf3 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r3 = cpdf.all(pagespdf3);
-var pagespdf4 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r4 = cpdf.all(pagespdf4);
-var pagespdf5 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r5 = cpdf.all(pagespdf5);
-var pagespdf6 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r6 = cpdf.all(pagespdf6);
-var pagespdf7 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r7 = cpdf.all(pagespdf7);
-var pagespdf8 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r8 = cpdf.all(pagespdf8);
-var pagespdf9 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r9 = cpdf.all(pagespdf9);
-var pagespdf10 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r10 = cpdf.all(pagespdf10);
-var pagespdf11 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r11 = cpdf.all(pagespdf11);
-var pagespdf12 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r12 = cpdf.all(pagespdf12);
-var pagespdf13 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r13 = cpdf.all(pagespdf13);
-var pagespdf14 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r14 = cpdf.all(pagespdf14);
-var pagespdf15 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r15 = cpdf.all(pagespdf15);
-var pagespdf16 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r16 = cpdf.all(pagespdf16);
-var pagespdf17 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r17 = cpdf.all(pagespdf17);
-var pagespdf18 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r18 = cpdf.all(pagespdf18);
-var pagespdf19 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var r19 = cpdf.all(pagespdf19);
-console.log("---cpdf_scalePages()");
-cpdf.scalePages(pagespdf1, r1, 1.5, 1.8);
-cpdf.toFile(pagespdf1, "testoutputs/03scalepages.pdf", false, false);
-console.log("---cpdf_scaleToFit()");
-cpdf.scaleToFit(pagespdf2, r2, 1.5, 1.8, 0.9);
-cpdf.toFile(pagespdf2, "testoutputs/03scaletofit.pdf", false, false);
-console.log("---cpdf_scaleToFitPaper()");
-cpdf.scaleToFitPaper(pagespdf3, r3, cpdf.a4portrait, 0.8);
-cpdf.toFile(pagespdf3, "testoutputs/03scaletofitpaper.pdf", false, false);
-console.log("---cpdf_scaleContents()");
-cpdf.scaleContents(pagespdf4, r4, cpdf.topLeft, 20., 20., 2.0);
-cpdf.toFile(pagespdf4, "testoutputs/03scalecontents.pdf", false, false);
-console.log("---cpdf_shiftContents()");
-cpdf.shiftContents(pagespdf5, r5, 1.5, 1.25);
-cpdf.toFile(pagespdf5, "testoutputs/03shiftcontents.pdf", false, false);
-console.log("---cpdf_shiftBoxes()");
-cpdf.shiftBoxes(pagespdf5, r5, 100, 100);
-cpdf.toFile(pagespdf5, "testoutputs/03shiftboxes.pdf", false, false);
-console.log("---cpdf_rotate()");
-cpdf.rotate(pagespdf6, r6, 90);
-cpdf.toFile(pagespdf6, "testoutputs/03rotate.pdf", false, false);
-console.log("---cpdf_rotateBy()");
-cpdf.rotateBy(pagespdf7, r7, 90);
-cpdf.toFile(pagespdf7, "testoutputs/03rotateby.pdf", false, false);
-console.log("---cpdf_rotateContents()");
-cpdf.rotateContents(pagespdf8, r8, 35.0);
-cpdf.toFile(pagespdf8, "testoutputs/03rotatecontents.pdf", false, false);
-console.log("---cpdf_upright()");
-cpdf.upright(pagespdf9, r9);
-cpdf.toFile(pagespdf9, "testoutputs/03upright.pdf", false, false);
-console.log("---cpdf_hFlip()");
-cpdf.hFlip(pagespdf10, r10);
-cpdf.toFile(pagespdf10, "testoutputs/03hflip.pdf", false, false);
-console.log("---cpdf_vFlip()");
-cpdf.vFlip(pagespdf11, r11);
-cpdf.toFile(pagespdf11, "testoutputs/03vflip.pdf", false, false);
-console.log("---cpdf_crop()");
-cpdf.crop(pagespdf12, r12, 0.0, 0.0, 400.0, 500.0);
-cpdf.toFile(pagespdf12, "testoutputs/03crop.pdf", false, false);
-console.log("---cpdf_trimMarks()");
-cpdf.trimMarks(pagespdf13, r13);
-cpdf.toFile(pagespdf13, "testoutputs/03trim_marks.pdf", false, false);
-console.log("---cpdf_showBoxes()");
-cpdf.showBoxes(pagespdf14, r14);
-cpdf.toFile(pagespdf14, "testoutputs/03show_boxes.pdf", false, false);
-console.log("---cpdf_hardBox()");
-cpdf.hardBox(pagespdf15, r15, "/MediaBox");
-cpdf.toFile(pagespdf15, "testoutputs/03hard_box.pdf", false, false);
-console.log("---cpdf_removeCrop()");
-cpdf.removeCrop(pagespdf16, r16);
-cpdf.toFile(pagespdf16, "testoutputs/03remove_crop.pdf", false, false);
-console.log("---cpdf_removeTrim()");
-cpdf.removeTrim(pagespdf17, r17);
-cpdf.toFile(pagespdf17, "testoutputs/03remove_trim.pdf", false, false);
-console.log("---cpdf_removeArt()");
-cpdf.removeArt(pagespdf18, r18);
-cpdf.toFile(pagespdf18, "testoutputs/03remove_art.pdf", false, false);
-console.log("---cpdf_removeBleed()");
-cpdf.removeBleed(pagespdf19, r19);
-cpdf.toFile(pagespdf19, "testoutputs/03remove_bleed.pdf", false, false);        
-cpdf.deletePdf(pagespdf1);
-cpdf.deletePdf(pagespdf2);
-cpdf.deletePdf(pagespdf3);
-cpdf.deletePdf(pagespdf4);
-cpdf.deletePdf(pagespdf5);
-cpdf.deletePdf(pagespdf6);
-cpdf.deletePdf(pagespdf7);
-cpdf.deletePdf(pagespdf8);
-cpdf.deletePdf(pagespdf9);
-cpdf.deletePdf(pagespdf10);
-cpdf.deletePdf(pagespdf11);
-cpdf.deletePdf(pagespdf12);
-cpdf.deletePdf(pagespdf13);
-cpdf.deletePdf(pagespdf14);
-cpdf.deletePdf(pagespdf15);
-cpdf.deletePdf(pagespdf16);
-cpdf.deletePdf(pagespdf17);
-cpdf.deletePdf(pagespdf18);
-cpdf.deletePdf(pagespdf19);
-
-// CHAPTER 4. Encryption
-// Encryption covered under Chapter 1 in cpdflib.
-
-// CHAPTER 5. Compression
-console.log("***** CHAPTER 5. Compression");
-var pdf16 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "")
-console.log("---cpdf_compress()");
-cpdf.compress(pdf16);
-cpdf.toFile(pdf16, "testoutputs/05compressed.pdf", false, false);
-console.log("---cpdf_decompress()");
-cpdf.decompress(pdf16);
-cpdf.toFile(pdf16, "testoutputs/05decompressed.pdf", false, false);
-console.log("---cpdf_squeezeInMemory()");
-cpdf.squeezeInMemory(pdf16);
-cpdf.toFile(pdf16, "testoutputs/05squeezedinmemory.pdf", false, false);
-cpdf.deletePdf(pdf16);
- 
-// CHAPTER 6. Bookmarks
-console.log("***** CHAPTER 6. Bookmarks");
-var pdf17 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-console.log("---cpdf: get bookmarks");
-cpdf.startGetBookmarkInfo(pdf17);
-var nb = cpdf.numberBookmarks();
-console.log("There are %d bookmarks", nb);
-for (b2 = 0; b2 < 1; b2++)
-{
-  var level = cpdf.getBookmarkLevel(b2);
-  var page = cpdf.getBookmarkPage(pdf17, b2);
-  var text = cpdf.getBookmarkText(b2);
-  var open = cpdf.getBookmarkOpenStatus(b2);
-  console.log("Bookmark at level %d points to page %d and has text \"%s\" and open %d", level, page, text, open ? 1 : 0);
+cpdf.deletePdf(selected);
+console.log("---cpdf_splitOnBookmarks()");
+var splitpdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var splits = cpdf.splitOnBookmarks(splitpdf, 0);
+console.log("Split into %i documents", splits.length);
+for (var x = 0; x < splits.length; x++) {
+  if (x < 3) console.log("Document %i has %i pages", x, cpdf.pages(splits[x]));
+  cpdf.deletePdf(splits[x]);
 }
-cpdf.endGetBookmarkInfo();
-console.log("---cpdf: set bookmarks");
-cpdf.startSetBookmarkInfo(1);
-cpdf.setBookmarkLevel(0, 0);
-cpdf.setBookmarkPage(pdf17, 0, 20);
-cpdf.setBookmarkOpenStatus(0, true);
-cpdf.setBookmarkText(0, "New bookmark!");
-cpdf.endSetBookmarkInfo(pdf17);
-cpdf.toFile(pdf17, "testoutputs/06newmarks.pdf", false, false);
+cpdf.deletePdf(splitpdf);
+
+/* CHAPTER 3. Pages */
+console.log("***** CHAPTER 3. Pages");
+var pagespdf = [];
+for (var x = 1; x <= 19; x++) pagespdf[x] = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var r3 = "all";
+console.log("---cpdf_scalePages()");
+cpdf.scalePages(pagespdf[1], r3, 1.5, 1.8);
+cpdf.toFile(pagespdf[1], "testoutputs/03scalepages.pdf", false, false);
+console.log("---cpdf_scaleToFit()");
+cpdf.scaleToFit(pagespdf[2], r3, 1.5, 1.8, 0.9, 0);
+cpdf.toFile(pagespdf[2], "testoutputs/03scaletofit.pdf", false, false);
+console.log("---cpdf_scaleToFitPaper()");
+cpdf.scaleToFitPaper(pagespdf[3], r3, cpdf.a4portrait, 0.8, 0);
+cpdf.toFile(pagespdf[3], "testoutputs/03scaletofitpaper.pdf", false, false);
+console.log("---cpdf_scaleToFitPaper() with rotation");
+var rotatepdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.scaleToFitPaper(rotatepdf, r3, cpdf.a4landscape, 1.0, 90);
+cpdf.toFile(rotatepdf, "testoutputs/03scaletofitrotate.pdf", false, false);
+console.log("Page 1 rotation is now %i", cpdf.getPageRotation(rotatepdf, 1));
+console.log("---cpdf_scaleToFit() with a bad rotation");
+prerr(() => cpdf.scaleToFit(rotatepdf, r3, 100, 100, 1.0, 45));
+cpdf.deletePdf(rotatepdf);
+console.log("---cpdf_scaleContents()");
+cpdf.scaleContents(pagespdf[4], r3, cpdf.topLeft, 20, 20, 2.0);
+cpdf.toFile(pagespdf[4], "testoutputs/03scalecontents.pdf", false, false);
+console.log("---cpdf_shiftContents()");
+cpdf.shiftContents(pagespdf[5], r3, 1.5, 1.25);
+cpdf.toFile(pagespdf[5], "testoutputs/03shiftcontents.pdf", false, false);
+console.log("---cpdf_shiftBoxes()");
+cpdf.shiftBoxes(pagespdf[5], r3, 100, 100);
+cpdf.toFile(pagespdf[5], "testoutputs/03shiftboxes.pdf", false, false);
+console.log("---cpdf_rotate()");
+cpdf.rotate(pagespdf[6], r3, 90);
+cpdf.toFile(pagespdf[6], "testoutputs/03rotate.pdf", false, false);
+console.log("---cpdf_rotateBy()");
+cpdf.rotateBy(pagespdf[7], r3, 90);
+cpdf.toFile(pagespdf[7], "testoutputs/03rotateby.pdf", false, false);
+console.log("---cpdf_rotateContents()");
+cpdf.rotateContents(pagespdf[8], r3, 35.0);
+cpdf.toFile(pagespdf[8], "testoutputs/03rotatecontents.pdf", false, false);
+console.log("---cpdf_upright()");
+cpdf.upright(pagespdf[9], r3);
+cpdf.toFile(pagespdf[9], "testoutputs/03upright.pdf", false, false);
+console.log("---cpdf_hFlip()");
+cpdf.hFlip(pagespdf[10], r3);
+cpdf.toFile(pagespdf[10], "testoutputs/03hflip.pdf", false, false);
+console.log("---cpdf_vFlip()");
+cpdf.vFlip(pagespdf[11], r3);
+cpdf.toFile(pagespdf[11], "testoutputs/03vflip.pdf", false, false);
+console.log("---cpdf_crop()");
+cpdf.crop(pagespdf[12], r3, 0.0, 0.0, 400.0, 500.0);
+cpdf.toFile(pagespdf[12], "testoutputs/03crop.pdf", false, false);
+console.log("---cpdf_trimMarks()");
+cpdf.trimMarks(pagespdf[13], r3);
+cpdf.toFile(pagespdf[13], "testoutputs/03trim_marks.pdf", false, false);
+console.log("---cpdf_showBoxes()");
+cpdf.showBoxes(pagespdf[14], r3);
+cpdf.toFile(pagespdf[14], "testoutputs/03show_boxes.pdf", false, false);
+console.log("---cpdf_hardBox()");
+cpdf.hardBox(pagespdf[15], r3, "/MediaBox");
+cpdf.toFile(pagespdf[15], "testoutputs/03hard_box.pdf", false, false);
+console.log("---cpdf_copyBox()");
+var copyboxpdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.setCropBox(copyboxpdf, r3, 50, 400, 50, 400);
+cpdf.copyBox(copyboxpdf, r3, "/CropBox", "/TrimBox", false);
+var tb = cpdf.getTrimBox(copyboxpdf, 1);
+console.log("Trim box is now %s %s %s %s",
+            tb[0].toFixed(6), tb[1].toFixed(6), tb[2].toFixed(6), tb[3].toFixed(6));
+cpdf.toFile(copyboxpdf, "testoutputs/03copybox.pdf", false, false);
+cpdf.deletePdf(copyboxpdf);
+console.log("---cpdf_removeCrop()");
+cpdf.removeCrop(pagespdf[16], r3);
+cpdf.toFile(pagespdf[16], "testoutputs/03remove_crop.pdf", false, false);
+console.log("---cpdf_removeTrim()");
+cpdf.removeTrim(pagespdf[17], r3);
+cpdf.toFile(pagespdf[17], "testoutputs/03remove_trim.pdf", false, false);
+console.log("---cpdf_removeArt()");
+cpdf.removeArt(pagespdf[18], r3);
+cpdf.toFile(pagespdf[18], "testoutputs/03remove_art.pdf", false, false);
+console.log("---cpdf_removeBleed()");
+cpdf.removeBleed(pagespdf[19], r3);
+cpdf.toFile(pagespdf[19], "testoutputs/03remove_bleed.pdf", false, false);
+for (var x = 1; x <= 19; x++) cpdf.deletePdf(pagespdf[x]);
+
+/* CHAPTER 4. Encryption */
+/* Encryption covered under Chapter 1 in cpdflib. */
+
+/* CHAPTER 5. Compression */
+console.log("***** CHAPTER 5. Compression");
+var tocompress = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+console.log("---cpdf_compress()");
+cpdf.compress(tocompress);
+cpdf.toFile(tocompress, "testoutputs/05compressed.pdf", false, false);
+console.log("---cpdf_decompress()");
+cpdf.decompress(tocompress);
+cpdf.toFile(tocompress, "testoutputs/05decompressed.pdf", false, false);
+console.log("---cpdf_squeezeInMemory()");
+cpdf.squeezeInMemory(tocompress);
+cpdf.toFile(tocompress, "testoutputs/05squeezedinmemory.pdf", false, false);
+cpdf.deletePdf(tocompress);
+
+/* CHAPTER 6. Bookmarks */
+console.log("***** CHAPTER 6. Bookmarks");
+var markspdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+console.log("---cpdf_getBookmarks()");
+var marks = cpdf.getBookmarks(markspdf);
+console.log("There are %i bookmarks", marks.length);
+for (var x = 0; x < 1; x++) {
+  console.log("Bookmark at level %i points to page %i and has text \"%s\" and open %i",
+              marks[x].level, marks[x].page, marks[x].text, n(marks[x].open));
+}
+console.log("---cpdf_setBookmarks()");
+cpdf.setBookmarks(markspdf, [{level: 0, page: 20, text: "New bookmark!", open: true}]);
+cpdf.toFile(markspdf, "testoutputs/06newmarks.pdf", false, false);
+cpdf.deletePdf(markspdf);
 console.log("---cpdf_getBookmarksJSON()");
 var marksjson = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var marksdata = cpdf.getBookmarksJSON(marksjson);
-console.log("Contains %d bytes of data", marksdata.length);
+var marksdata = cpdf.getBookmarksJSON(marksjson, false);
+console.log("Contains %i bytes of data", marksdata.length);
 console.log("---cpdf_setBookmarksJSON()");
 cpdf.setBookmarksJSON(marksjson, marksdata);
 cpdf.toFile(marksjson, "testoutputs/06jsonmarks.pdf", false, false);
 console.log("---cpdf_tableOfContents()");
-var toc = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var tocfile = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.loadFont("A", "testinputs/NotoSans-Black.ttf");
-cpdf.tableOfContents(toc, "A", 12.0, "Table of Contents", false);
-cpdf.toFile(toc, "testoutputs/06toc.pdf", false, false);
-cpdf.deletePdf(pdf17);
+cpdf.tableOfContents(tocfile, "A", 12.0, "Table of Contents", false, true);
+cpdf.toFile(tocfile, "testoutputs/06toc.pdf", false, false);
+console.log("---cpdf_bookmarksOpenToLevel()");
+cpdf.bookmarksOpenToLevel(tocfile, 1);
+var opened = cpdf.getBookmarks(tocfile);
+var n_open = 0;
+for (var x = 0; x < opened.length; x++) if (opened[x].open) n_open++;
+console.log("%i of %i bookmarks are now open", n_open, opened.length);
+cpdf.deletePdf(tocfile);
 cpdf.deletePdf(marksjson);
-cpdf.deletePdf(toc);
 
-// CHAPTER 7. Presentations
-// Not included in the library version.
-   
-// CHAPTER 8. Logos, Watermarks and Stamps
+/* CHAPTER 7. Presentations */
+/* Not included in the library version */
+
+/* CHAPTER 8. Logos, Watermarks and Stamps */
 console.log("***** CHAPTER 8. Logos, Watermarks and Stamps");
 var textfile = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-console.log("---cpdf_addText()");
-var all = cpdf.all(textfile);
+var textfile_all = "all";
 cpdf.loadFont("A", "testinputs/NotoSans-Black.ttf");
-cpdf.addText(false,
-     textfile,
-     all,
-     "Some Text~~~~~~~~~~!",
-     cpdf.topLeft, 20.0, 20.0,
-     1.0,
-     1,
-     "A",
-     20.0,
-     0.5,
-     0.5,
-     0.5,
-     false,
-     false,
-     true,
-     0.5,
-     cpdf.leftJustify,
-     false,
-     false,
-     "",
-     1.0,
-     false);
+console.log("---cpdf_addText()");
+cpdf.addText(false,                  /* Just get metrics, don't add text */
+             textfile,               /* pdf */
+             textfile_all,           /* range */
+             "Some Text~~~~~~~~~~!", /* text */
+             cpdf.topLeft, 20, 20,   /* position */
+             1.0,                    /* line spacing */
+             1,                      /* starting bates number */
+             0,                      /* bates padding */
+             "A",                    /* font */
+             20,                     /* font size */
+             0.5,                    /* r */
+             0.5,                    /* g */
+             0.5,                    /* b */
+             false,                  /* underneath */
+             "/CropBox",             /* relative to crop box */
+             true,                   /* outline text */
+             0.5,                    /* opacity */
+             cpdf.leftJustify,       /* justification */
+             false,                  /* midline */
+             false,                  /* topline */
+             0,                      /* rotation */
+             false,                  /* URL border */
+             "",                     /* filename */
+             1.0);                   /* line width */
+console.log("---cpdf_addText() rotated, Bates numbered");
+cpdf.addText(false, textfile, textfile_all, "Page %Bates", cpdf.left, 30.0, 0.0, 1.0, 7, 6,
+             "Helvetica", 14.0, 0.0, 0.0, 1.0, false, "/MediaBox", false, 1.0,
+             cpdf.centreJustify, true, false, 90, false, "", 1.0);
+console.log("---cpdf_addText() bad rotation");
+expected(() =>
+  cpdf.addText(false, textfile, textfile_all, "x", cpdf.left, 30.0, 0.0, 1.0, 0, 0,
+               "Helvetica", 14.0, 0.0, 0.0, 0.0, false, "/MediaBox", false, 1.0,
+               cpdf.leftJustify, false, false, 45, false, "", 1.0));
+console.log("---cpdf_addRectangle()");
+cpdf.addRectangle(textfile, textfile_all, 100.0, 50.0, cpdf.bottomLeft, 20.0, 0.0, 1.0, 0.0, 0.0,
+                  true, 2.0, 0.8, "/CropBox", false);
 console.log("---cpdf_addTextSimple()");
-cpdf.addTextSimple(textfile, all, "The text!", cpdf.topLeft, 20.0, 20.0, cpdf.timesRoman, 50.0);
+cpdf.addTextSimple(textfile, textfile_all, "The text!", cpdf.topLeft, 20, 20, cpdf.timesRoman, 50.0);
 cpdf.toFile(textfile, "testoutputs/08added_text.pdf", false, false);
 console.log("---cpdf_removeText()");
-cpdf.removeText(textfile, all);
+cpdf.removeText(textfile, textfile_all);
 cpdf.toFile(textfile, "testoutputs/08removed_text.pdf", false, false);
 console.log("---cpdf_textWidth()");
-var w = cpdf.textWidth(cpdf.timesRoman, "What is the width of this?");
-console.log("width is %i thousandths of a point", w);
+var width = cpdf.textWidth(cpdf.timesRoman, "What is the width of this?");
+console.log("width is %i thousandths of a point", width);
 var stamp = cpdf.fromFile("testinputs/logo.pdf", "");
 var stampee = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var stamp_range = cpdf.all(stamp);
+var stamp_range = "all";
 console.log("---cpdf_stampOn()");
 cpdf.stampOn(stamp, stampee, stamp_range);
 console.log("---cpdf_stampUnder()");
 cpdf.stampUnder(stamp, stampee, stamp_range);
 console.log("---cpdf_stampExtended()");
-cpdf.stampExtended(stamp, stampee, stamp_range, true, true, cpdf.topLeft, 20.0, 20.0, true);
+cpdf.stampExtended(stamp, stampee, stamp_range, true, true, cpdf.topLeft, 20, 20, "/CropBox");
 cpdf.toFile(stamp, "testoutputs/08stamp_after.pdf", false, false);
 cpdf.toFile(stampee, "testoutputs/08stampee_after.pdf", false, false);
 var c1 = cpdf.fromFile("testinputs/logo.pdf", "");
 var c2 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 console.log("---cpdf_combinePages()");
-var c3 = cpdf.combinePages(c1, c2);
+var c3 = cpdf.combinePages(c1, c2, false, false);
 cpdf.toFile(c3, "testoutputs/08c3after.pdf", false, false);
-console.log("---cpdf_stampAsXObject()");
-var undoc = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var ulogo = cpdf.fromFile("testinputs/logo.pdf", "");
-var undoc_all = cpdf.all(undoc);
-var name = cpdf.stampAsXObject(undoc, undoc_all, ulogo);
-var content = "q 1 0 0 1 100 100 cm " + name + " Do Q q 1 0 0 1 300 300 cm " + name + " Do Q q 1 0 0 1 500 500 cm " + name + " Do Q";
-console.log("---cpdf_addContent()");
-cpdf.addContent(content, true, undoc, undoc_all);
-cpdf.toFile(undoc, "testoutputs/08demo.pdf", false, false);
-cpdf.deletePdf(textfile);
+var c4 = cpdf.combinePages(c2, c1, true, true);
+cpdf.toFile(c4, "testoutputs/08c4underneath.pdf", false, false);
+cpdf.deletePdf(c4);
 cpdf.deletePdf(stamp);
 cpdf.deletePdf(stampee);
-cpdf.deletePdf(stamp_range);
 cpdf.deletePdf(c1);
 cpdf.deletePdf(c2);
 cpdf.deletePdf(c3);
-cpdf.deletePdf(undoc);
-cpdf.deletePdf(ulogo);
+cpdf.deletePdf(textfile);
 
-// CHAPTER 9. Multipage facilities
+var undoc = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var logo = cpdf.fromFile("testinputs/logo.pdf", "");
+var r_undoc = "all";
+console.log("---cpdf_stampAsXObject()");
+var name = cpdf.stampAsXObject(undoc, r_undoc, logo);
+var content =
+  "q 1 0 0 1 100 100 cm " + name + " Do Q q 1 0 0 1 300 300 cm " + name +
+  " Do Q q 1 0 0 1 500 500 cm " + name + " Do Q";
+console.log("---cpdf_addContent()");
+cpdf.addContent(content, true, undoc, r_undoc);
+cpdf.toFile(undoc, "testoutputs/08demo.pdf", false, false);
+cpdf.deletePdf(undoc);
+cpdf.deletePdf(logo);
+
+/* CHAPTER 9. Multipage facilities */
 console.log("***** CHAPTER 9. Multipage facilities");
 var mp = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp2 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp25 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp25a = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp25b = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp25c = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp26 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp3 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp4 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp5 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp6 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var mp7 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 console.log("---cpdf_twoUp()");
 cpdf.twoUp(mp);
 cpdf.toFile(mp, "testoutputs/09mp.pdf", false, false);
 console.log("---cpdf_twoUpStack()");
+var mp2 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.twoUpStack(mp2);
 cpdf.toFile(mp2, "testoutputs/09mp2.pdf", false, false);
 console.log("---cpdf_impose()");
+var mp25 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.impose(mp25, 5.0, 4.0, false, false, false, false, false, 40.0, 20.0, 2.0);
 cpdf.toFile(mp25, "testoutputs/09mp25.pdf", false, false);
-cpdf.impose(mp26, 2000.0, 1000.0, true, false, false, false, false, 40.0, 20.0, 2.0);
+var mp26 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.impose(mp26, 2000, 1000, true, false, false, false, false, 40.0, 20.0, 2.0);
 cpdf.toFile(mp26, "testoutputs/09mp26.pdf", false, false);
 console.log("---cpdf_chop()");
-all = cpdf.all(mp25a);
-cpdf.chop(mp25a, all, 2, 3, false, false, false);
+var mp25a = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var all25abc = "all";
+cpdf.chop(mp25a, all25abc, 2, 3, false, false, false);
 cpdf.toFile(mp25a, "testoutputs/09mp25a.pdf", false, false);
 console.log("---cpdf_chopH()");
-cpdf.chopH(mp25b, all, false, 200);
+var mp25b = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.chopH(mp25b, all25abc, false, 200.);
 cpdf.toFile(mp25b, "testoutputs/09mp25b.pdf", false, false);
 console.log("---cpdf_chopV()");
-cpdf.chopV(mp25c, all, true, 300);
+var mp25c = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.chopV(mp25c, all25abc, true, 300.);
 cpdf.toFile(mp25c, "testoutputs/09mp25c.pdf", false, false);
 console.log("---cpdf_padBefore()");
-var r = cpdf.range(1, 10);
+var r = "1-10";
+var mp3 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.padBefore(mp3, r);
 cpdf.toFile(mp3, "testoutputs/09mp3.pdf", false, false);
 console.log("---cpdf_padAfter()");
+var mp4 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.padAfter(mp4, r);
 cpdf.toFile(mp4, "testoutputs/09mp4.pdf", false, false);
 console.log("---cpdf_padEvery()");
+var mp5 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.padEvery(mp5, 5);
 cpdf.toFile(mp5, "testoutputs/09mp5.pdf", false, false);
 console.log("---cpdf_padMultiple()");
+var mp6 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.padMultiple(mp6, 10);
 cpdf.toFile(mp6, "testoutputs/09mp6.pdf", false, false);
 console.log("---cpdf_padMultipleBefore()");
+var mp7 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 cpdf.padMultipleBefore(mp7, 23);
 cpdf.toFile(mp7, "testoutputs/09mp7.pdf", false, false);
-cpdf.deletePdf(mp);
-cpdf.deletePdf(mp2);
-cpdf.deletePdf(mp25);
-cpdf.deletePdf(mp26);
-cpdf.deletePdf(mp3);
-cpdf.deletePdf(mp4);
-cpdf.deletePdf(mp5);
-cpdf.deletePdf(mp6);
-cpdf.deletePdf(mp7);
+[mp, mp2, mp3, mp4, mp5, mp6, mp7, mp25, mp25a, mp25b, mp25c, mp26].forEach(cpdf.deletePdf);
 
-// CHAPTER 10. Annotations
+/* CHAPTER 10. Annotations */
 console.log("***** CHAPTER 10. Annotations");
-console.log("---cpdf_annotationsJSON()");
 var annot = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var annotjson = cpdf.annotationsJSON(annot);
-console.log("Contains %d bytes of data", annotjson.length);
+console.log("---cpdf_annotationsJSON()");
+var annot_all = "all";
+var data = cpdf.annotationsJSON(annot, annot_all, "", "");
+console.log("---cpdf_annotationsJSON() links only");
+cpdf.addRedactionAnnotation(annot, "1", 10.0, 10.0, 50.0, 50.0, "", "Helvetica", 10.0);
+data = cpdf.annotationsJSON(annot, annot_all, "", "");
+var linkdata = cpdf.annotationsJSON(annot, annot_all, "/Link", "");
+var nonlinkdata = cpdf.annotationsJSON(annot, annot_all, "", "/Link");
+console.log("all > links only > non-links > empty: %i",
+            n(data.length > linkdata.length && linkdata.length > nonlinkdata.length &&
+              nonlinkdata.length > 10));
+console.log("Contains %i bytes of data", data.length);
 console.log("---cpdf_removeAnnotations()");
-cpdf.removeAnnotations(annot, cpdf.range(1, 1));
+cpdf.removeAnnotations(annot, "1", "", "");
 console.log("---cpdf_setAnnotationsJSON()");
-cpdf.setAnnotationsJSON(annot, annotjson);
+cpdf.setAnnotationsJSON(annot, data);
 cpdf.deletePdf(annot);
 
-// CHAPTER 11. Document Information and Metadata
+/* CHAPTER 11. Document Information and Metadata */
 console.log("***** CHAPTER 11. Document Information and Metadata");
-var pdf30 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var pdf30all = cpdf.all(pdf30);
+var info = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var r_info = "all";
 console.log("---cpdf_getVersion()");
-var v = cpdf.getVersion(pdf30);
-console.log("minor version:%d", v);
+console.log("minor version:%i", cpdf.getVersion(info));
 console.log("---cpdf_getMajorVersion()");
-var v2 = cpdf.getMajorVersion(pdf30);
-console.log("major version:%d", v2);
+console.log("major version:%i", cpdf.getMajorVersion(info));
 console.log("---cpdf_getTitle()");
-var title = cpdf.getTitle(pdf30);
-console.log("title: %s", title);
+console.log("title: %s", cpdf.getTitle(info));
 console.log("---cpdf_getAuthor()");
-var author = cpdf.getAuthor(pdf30);
-console.log("author: %s", author);
+console.log("author: %s", cpdf.getAuthor(info));
 console.log("---cpdf_getSubject()");
-var subject = cpdf.getSubject(pdf30);
-console.log("subject: %s", subject);
+console.log("subject: %s", cpdf.getSubject(info));
 console.log("---cpdf_getKeywords()");
-var keywords = cpdf.getKeywords(pdf30);
-console.log("keywords: %s", keywords);
+console.log("keywords: %s", cpdf.getKeywords(info));
 console.log("---cpdf_getCreator()");
-var creator = cpdf.getCreator(pdf30);
-console.log("creator: %s", creator);
+console.log("creator: %s", cpdf.getCreator(info));
 console.log("---cpdf_getProducer()");
-var producer = cpdf.getProducer(pdf30);
-console.log("producer: %s", producer);
+console.log("producer: %s", cpdf.getProducer(info));
 console.log("---cpdf_getCreationDate()");
-var creationdate = cpdf.getCreationDate(pdf30);
-console.log("creationdate: %s", creationdate);
+console.log("creationdate: %s", cpdf.getCreationDate(info));
 console.log("---cpdf_getModificationDate()");
-var modificationdate = cpdf.getModificationDate(pdf30);
-console.log("modificationdate: %s", modificationdate);
+console.log("modificationdate: %s", cpdf.getModificationDate(info));
 console.log("---cpdf_getTitleXMP()");
-var titlexmp = cpdf.getTitleXMP(pdf30);
-console.log("titleXMP: %s", titlexmp);
+console.log("titleXMP: %s", cpdf.getTitleXMP(info));
 console.log("---cpdf_getAuthorXMP()");
-var authorxmp = cpdf.getAuthorXMP(pdf30);
-console.log("authorXMP: %s", authorxmp);
+console.log("authorXMP: %s", cpdf.getAuthorXMP(info));
 console.log("---cpdf_getSubjectXMP()");
-var subjectxmp = cpdf.getSubjectXMP(pdf30);
-console.log("subjectXMP: %s", subjectxmp);
+console.log("subjectXMP: %s", cpdf.getSubjectXMP(info));
 console.log("---cpdf_getKeywordsXMP()");
-var keywordsxmp = cpdf.getKeywordsXMP(pdf30);
-console.log("keywordsXMP: %s", keywordsxmp);
+console.log("keywordsXMP: %s", cpdf.getKeywordsXMP(info));
 console.log("---cpdf_getCreatorXMP()");
-var creatorxmp = cpdf.getCreatorXMP(pdf30);
-console.log("creatorXMP: %s", creatorxmp);
+console.log("creatorXMP: %s", cpdf.getCreatorXMP(info));
 console.log("---cpdf_getProducerXMP()");
-var producerxmp = cpdf.getProducerXMP(pdf30);
-console.log("producerXMP: %s", producerxmp);
+console.log("producerXMP: %s", cpdf.getProducerXMP(info));
 console.log("---cpdf_getCreationDateXMP()");
-var creationdatexmp = cpdf.getCreationDateXMP(pdf30);
-console.log("creationdateXMP: %s", creationdatexmp);
+console.log("creationdateXMP: %s", cpdf.getCreationDateXMP(info));
 console.log("---cpdf_getModificationDateXMP()");
-var modificationdatexmp = cpdf.getModificationDateXMP(pdf30);
-console.log("modificationdateXMP: %s", modificationdatexmp);
+console.log("modificationdateXMP: %s", cpdf.getModificationDateXMP(info));
 console.log("---cpdf_pageInfoJSON()");
-var pageinfojson = cpdf.pageInfoJSON(pdf30);
-console.log("Contains %i bytes of data", pageinfojson.length);
+var pijson = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var pidata = cpdf.pageInfoJSON(pijson);
+console.log("Contains %i bytes of data", pidata.length);
 console.log("---cpdf_setTitle()");
-cpdf.setTitle(pdf30, "title");
+cpdf.setTitle(info, "title");
 console.log("---cpdf_setAuthor()");
-cpdf.setAuthor(pdf30, "author");
+cpdf.setAuthor(info, "author");
 console.log("---cpdf_setSubject()");
-cpdf.setSubject(pdf30, "subject");
+cpdf.setSubject(info, "subject");
 console.log("---cpdf_setKeywords()");
-cpdf.setKeywords(pdf30, "keywords");
+cpdf.setKeywords(info, "keywords");
 console.log("---cpdf_setCreator()");
-cpdf.setCreator(pdf30, "creator");
+cpdf.setCreator(info, "creator");
 console.log("---cpdf_setProducer()");
-cpdf.setProducer(pdf30, "producer");
+cpdf.setProducer(info, "producer");
 console.log("---cpdf_setCreationDate()");
-cpdf.setCreationDate(pdf30, "now");
+cpdf.setCreationDate(info, "now");
 console.log("---cpdf_setModificationDate()");
-cpdf.setModificationDate(pdf30, "now");
+cpdf.setModificationDate(info, "now");
 console.log("---cpdf_setTitleXMP()");
-cpdf.setTitleXMP(pdf30, "title");
+cpdf.setTitleXMP(info, "title");
 console.log("---cpdf_setAuthorXMP()");
-cpdf.setAuthorXMP(pdf30, "author");
+cpdf.setAuthorXMP(info, "author");
 console.log("---cpdf_setSubjectXMP()");
-cpdf.setSubjectXMP(pdf30, "subject");
+cpdf.setSubjectXMP(info, "subject");
 console.log("---cpdf_setKeywordsXMP()");
-cpdf.setKeywordsXMP(pdf30, "keywords");
+cpdf.setKeywordsXMP(info, "keywords");
 console.log("---cpdf_setCreatorXMP()");
-cpdf.setCreatorXMP(pdf30, "creator");
+cpdf.setCreatorXMP(info, "creator");
 console.log("---cpdf_setProducerXMP()");
-cpdf.setProducerXMP(pdf30, "producer");
+cpdf.setProducerXMP(info, "producer");
 console.log("---cpdf_setCreationDateXMP()");
-cpdf.setCreationDateXMP(pdf30, "now");
+cpdf.setCreationDateXMP(info, "now");
 console.log("---cpdf_setModificationDateXMP()");
-cpdf.setModificationDateXMP(pdf30, "now");
-cpdf.toFile(pdf30, "testoutputs/11setinfo.pdf", false, false);
-var t = [0, 0, 0, 0, 0, 0, 0, 0];
+cpdf.setModificationDateXMP(info, "now");
+cpdf.toFile(info, "testoutputs/11setinfo.pdf", false, false);
 console.log("---cpdf_getDateComponents()");
 var t = cpdf.getDateComponents("D:20061108125017Z");
-console.log("D:20061108125017Z = %d, %d, %d, %d, %d, %d, %d, %d", t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
+console.log("D:20061108125017Z = %s", t.join(", "));
 console.log("---cpdf_dateStringOfComponents()");
-var datestr = cpdf.dateStringOfComponents(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
-console.log(datestr);
+console.log("%s", cpdf.dateStringOfComponents(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]));
 console.log("---cpdf_getPageRotation()");
-var rot = cpdf.getPageRotation(pdf30, 1);
-console.log("/Rotate on page 1 = %d", rot);
+console.log("/Rotate on page 1 = %i", cpdf.getPageRotation(info, 1));
 console.log("---cpdf_hasBox()");
-var hasbox = cpdf.hasBox(pdf30, 1, "/CropBox");
-console.log("hasbox: %d", hasbox ? 1 : 0);
+console.log("hasbox: %i", n(cpdf.hasBox(info, 1, "/CropBox")));
 console.log("---cpdf_numAnnots()");
-var annots = cpdf.numAnnots(pdf30, 1);
-console.log("numAnnots: %i", annots);
-console.log("---cpdf_getMediaBox()");
-var b4 = cpdf.getMediaBox(pdf30, 1);
-console.log("Media: %s %s %s %s", b4[0].toFixed(6), b4[1].toFixed(6), b4[2].toFixed(6), b4[3].toFixed(6));
-console.log("---cpdf_getCropBox()");
-var b5 = cpdf.getCropBox(pdf30, 1);
-console.log("Crop: %s %s %s %s", b5[0].toFixed(6), b5[1].toFixed(6), b5[2].toFixed(6), b5[3].toFixed(6));
-console.log("---cpdf_getBleedBox()");
-var b6 = cpdf.getBleedBox(pdf30, 1);
-console.log("Bleed: %s %s %s %s", b6[0].toFixed(6), b6[1].toFixed(6), b6[2].toFixed(6), b6[3].toFixed(6));
-console.log("---cpdf_getArtBox()");
-var b7 = cpdf.getArtBox(pdf30, 1);
-console.log("Art: %s %s %s %s", b7[0].toFixed(6), b7[1].toFixed(6), b7[2].toFixed(6), b7[3].toFixed(6));
-console.log("---cpdf_getTrimBox()");
-var b8 = cpdf.getTrimBox(pdf30, 1);
-console.log("Trim: %s %s %s %s", b8[0].toFixed(6), b8[1].toFixed(6), b8[2].toFixed(6), b8[3].toFixed(6));
-console.log("---cpdf_setMediaBox()");
-cpdf.setMediabox(pdf30, pdf30all, 100, 500, 150, 550);
-console.log("---cpdf_setCropBox()");
-cpdf.setCropBox(pdf30, pdf30all, 100, 500, 150, 550);
-console.log("---cpdf_setTrimBox()");
-cpdf.setTrimBox(pdf30, pdf30all, 100, 500, 150, 550);
-console.log("---cpdf_setArtBox()");
-cpdf.setArtBox(pdf30, pdf30all, 100, 500, 150, 550);
-console.log("---cpdf_setBleedBox()");
-cpdf.setBleedBox(pdf30, pdf30all, 100, 500, 150, 550);
-cpdf.toFile(pdf30, "testoutputs/11setboxes.pdf", false, false);
-console.log("---cpdf_markTrapped()");
-cpdf.markTrapped(pdf30);
-console.log("---cpdf_markTrappedXMP()");
-cpdf.markTrappedXMP(pdf30);
-cpdf.toFile(pdf30, "testoutputs/11trapped.pdf", false, false);
-console.log("---cpdf_markUntrapped()");
-cpdf.markUntrapped(pdf30);
-console.log("---cpdf_markUntrappedXMP()");
-cpdf.markUntrappedXMP(pdf30);
-cpdf.toFile(pdf30, "testoutputs/11untrapped.pdf", false, false);
-console.log("---cpdf_setPageLayout()");
-cpdf.setPageLayout(pdf30, cpdf.twoColumnLeft);
-console.log("---cpdf_getPageLayout()");
-var layout = cpdf.getPageLayout(pdf30);
-console.log("---cpdf_setPageMode()");
-cpdf.setPageMode(pdf30, cpdf.useOutlines);
-console.log("---cpdf_getPageMode()");
-var mode = cpdf.getPageMode(pdf30);
-console.log("---cpdf_hideToolbar()");
-cpdf.hideToolbar(pdf30, true);
-console.log("---cpdf_getHideToolbar()");
-var hidetoolbar = cpdf.getHideToolbar(pdf30);
-console.log("---cpdf_hideMenubar()");
-cpdf.hideMenubar(pdf30, true);
-console.log("---cpdf_getHideMenubar()");
-var hidemenubar = cpdf.getHideMenubar(pdf30, true);
-console.log("---cpdf_hideWindowUi()");
-cpdf.hideWindowUi(pdf30, true);
-console.log("---cpdf_getHideWindowUi()");
-var hidewindowui = cpdf.getHideWindowUi(pdf30);
-console.log("---cpdf_fitWindow()");
-cpdf.fitWindow(pdf30, true);
-console.log("---cpdf_getFitWindow()");
-var fitwindow = cpdf.getFitWindow(pdf30);
-console.log("---cpdf_centerWindow()");
-cpdf.centerWindow(pdf30, true);
-console.log("---cpdf_getCenterWindow()");
-var centerwindow = cpdf.getCenterWindow(pdf30);
-console.log("---cpdf_displayDocTitle()");
-cpdf.displayDocTitle(pdf30, true);
-console.log("---cpdf_getDisplayDocTitle()");
-var displaydoctitle = cpdf.getDisplayDocTitle(pdf30);
-console.log("---cpdf_nonFullScreenPageMode()");
-cpdf.nonFullPageScreenMode(pdf30, cpdf.useOutlines);
-console.log("---cpdf_getNonFullScreenPageMode()");
-var nonfullscreenpagemode = cpdf.getNonFullScreenPageMode(pdf30);
-console.log("---cpdf_openAtPage()");
-cpdf.openAtPage(pdf30, true, 4);
-console.log("---cpdf_openAtPageCustom()");
-cpdf.openAtPageCustom(pdf30, "[4 /FitR 100 100 300 300]");
-cpdf.toFile(pdf30, "testoutputs/11open.pdf", false, false);
-console.log("---cpdf_setMetadataFromFile()");
-cpdf.setMetadataFromFile(pdf30, "testinputs/cpdflibmanual.pdf");
-cpdf.toFile(pdf30, "testoutputs/11metadata1.pdf", false, false);
-console.log("---cpdf_setMetadataFromByteArray()");
-var md = new Uint8Array(9)
-md[0] ='B'.charCodeAt();
-md[1] = 'Y'.charCodeAt();
-md[2] = 'T'.charCodeAt();
-md[3] = 'E'.charCodeAt();
-md[4] = 'A'.charCodeAt();
-md[5] = 'R'.charCodeAt();
-md[6] = 'R'.charCodeAt();
-md[7] = 'A'.charCodeAt();
-md[8] = 'Y'.charCodeAt();
-cpdf.setMetadataFromByteArray(pdf30, md);
-cpdf.toFile(pdf30, "testoutputs/11metadata2.pdf", false, false);
-console.log("---cpdf_getMetadata()");
-var metadata = cpdf.getMetadata(pdf30);
-console.log("---cpdf_removeMetadata()");
-cpdf.removeMetadata(pdf30);
-console.log("---cpdf_createMetadata()");
-cpdf.createMetadata(pdf30);
-cpdf.toFile(pdf30, "testoutputs/11metadata3.pdf", false, false);
-console.log("---cpdf_setMetadataDate()");
-cpdf.setMetadataDate(pdf30, "now");
-cpdf.toFile(pdf30, "testoutputs/11metadata4.pdf", false, false);
-console.log("---cpdf_addPageLabels()");
-cpdf.addPageLabels(pdf30, cpdf.uppercaseRoman, "PREFIX-", 1, pdf30all, false);
-console.log("---cpdf: get page labels");
-var pls = cpdf.startGetPageLabels(pdf30);
-console.log("There are %d labels", pls);
-for (plsc = 0; plsc < pls; plsc++)
-{
-  var style = cpdf.getPageLabelStyle(plsc);
-  var prefix = cpdf.getPageLabelPrefix(plsc);
-  var offset = cpdf.getPageLabelOffset(plsc);
-  var lab_range = cpdf.getPageLabelRange(plsc);
-  console.log("Page label: %d, %s, %d, %d", style, prefix, offset, lab_range);
+console.log("numAnnots: %i", cpdf.numAnnots(info, 1));
+function printbox(label, b) {
+  console.log("%s: %s", label, b.map(v => v.toFixed(6)).join(" "));
 }
-cpdf.endGetPageLabels();
+console.log("---cpdf_getMediaBox()");
+printbox("Media", cpdf.getMediaBox(info, 1));
+console.log("---cpdf_getCropBox()");
+printbox("Crop", cpdf.getCropBox(info, 1));
+console.log("---cpdf_getBleedBox()");
+printbox("Bleed", cpdf.getBleedBox(info, 1));
+console.log("---cpdf_getArtBox()");
+printbox("Art", cpdf.getArtBox(info, 1));
+console.log("---cpdf_getTrimBox()");
+printbox("Trim", cpdf.getTrimBox(info, 1));
+console.log("---cpdf_setMediaBox()");
+cpdf.setMediabox(info, r_info, 100, 500, 150, 550);
+console.log("---cpdf_setCropBox()");
+cpdf.setCropBox(info, r_info, 100, 500, 150, 550);
+console.log("---cpdf_setTrimBox()");
+cpdf.setTrimBox(info, r_info, 100, 500, 150, 550);
+console.log("---cpdf_setArtBox()");
+cpdf.setArtBox(info, r_info, 100, 500, 150, 550);
+console.log("---cpdf_setBleedBox()");
+cpdf.setBleedBox(info, r_info, 100, 500, 150, 550);
+cpdf.toFile(info, "testoutputs/11setboxes.pdf", false, false);
+console.log("---cpdf_markTrapped()");
+cpdf.markTrapped(info);
+console.log("---cpdf_markTrappedXMP()");
+cpdf.markTrappedXMP(info);
+cpdf.toFile(info, "testoutputs/11trapped.pdf", false, false);
+console.log("---cpdf_markUntrapped()");
+cpdf.markUntrapped(info);
+console.log("---cpdf_markUntrappedXMP()");
+cpdf.markUntrappedXMP(info);
+cpdf.toFile(info, "testoutputs/11untrapped.pdf", false, false);
+console.log("---cpdf_setPageLayout()");
+cpdf.setPageLayout(info, cpdf.twoColumnLeft);
+console.log("---cpdf_getPageLayout()");
+var pagelayout = cpdf.getPageLayout(info);
+console.log("---cpdf_setPageMode()");
+cpdf.setPageMode(info, cpdf.useOutlines);
+console.log("---cpdf_getPageMode()");
+var pagemode = cpdf.getPageMode(info);
+console.log("---cpdf_hideToolbar()");
+cpdf.hideToolbar(info, true);
+console.log("---cpdf_getHideToolbar()");
+var hidetoolbar = cpdf.getHideToolbar(info);
+console.log("---cpdf_hideMenubar()");
+cpdf.hideMenubar(info, true);
+console.log("---cpdf_getHideMenubar()");
+var hidemenubar = cpdf.getHideMenubar(info);
+console.log("---cpdf_hideWindowUi()");
+cpdf.hideWindowUi(info, true);
+console.log("---cpdf_getHideWindowUi()");
+var windowui = cpdf.getHideWindowUi(info);
+console.log("---cpdf_fitWindow()");
+cpdf.fitWindow(info, true);
+console.log("---cpdf_getFitWindow()");
+var fitwindow = cpdf.getFitWindow(info);
+console.log("---cpdf_centerWindow()");
+cpdf.centerWindow(info, true);
+console.log("---cpdf_getCenterWindow()");
+var centerwindow = cpdf.getCenterWindow(info);
+console.log("---cpdf_displayDocTitle()");
+cpdf.displayDocTitle(info, true);
+console.log("---cpdf_getDisplayDocTitle()");
+var displaydoc = cpdf.getDisplayDocTitle(info);
+console.log("---cpdf_nonFullScreenPageMode()");
+cpdf.nonFullScreenPageMode(info, cpdf.useOutlines);
+console.log("---cpdf_getNonFullScreenPageMode()");
+var nonfullscreenpagemode = cpdf.getNonFullScreenPageMode(info);
+console.log("---cpdf_openAtPage()");
+cpdf.openAtPage(info, true, 4);
+console.log("---cpdf_openAtPageCustom()");
+cpdf.openAtPageCustom(info, "[4 /FitR 100 100 300 300]");
+cpdf.toFile(info, "testoutputs/11open.pdf", false, false);
+console.log("---cpdf_setMetadataFromFile()");
+cpdf.setMetadataFromFile(info, "testinputs/cpdflibmanual.pdf");
+cpdf.toFile(info, "testoutputs/11metadata1.pdf", false, false);
+console.log("---cpdf_setMetadataFromByteArray()");
+cpdf.setMetadataFromByteArray(info, bytes("BYTEARRAY"));
+cpdf.toFile(info, "testoutputs/11metadata2.pdf", false, false);
+console.log("---cpdf_getMetadata()");
+var metadata = cpdf.getMetadata(info);
+console.log("---cpdf_removeMetadata()");
+cpdf.removeMetadata(info);
+console.log("---cpdf_createMetadata()");
+cpdf.createMetadata(info);
+cpdf.toFile(info, "testoutputs/11metadata3.pdf", false, false);
+console.log("---cpdf_setMetadataDate()");
+cpdf.setMetadataDate(info, "now");
+cpdf.toFile(info, "testoutputs/11metadata4.pdf", false, false);
+console.log("---cpdf_addPageLabels()");
+cpdf.addPageLabels(info, cpdf.uppercaseRoman, "PREFIX-", 1, r_info, false);
+console.log("---cpdf_getPageLabels()");
+var labels = cpdf.getPageLabels(info);
+console.log("There are %i labels", labels.length);
+console.log("Page label: %i, %s, %i, %i", labels[0].style, labels[0].prefix,
+            labels[0].startpage, labels[0].startvalue);
 console.log("---cpdf_removePageLabels()");
-cpdf.removePageLabels(pdf30);
-cpdf.toFile(pdf30, "testoutputs/11pagelabels.pdf", false, false);
+cpdf.removePageLabels(info);
+cpdf.toFile(info, "testoutputs/11pagelabels.pdf", false, false);
 console.log("---cpdf_getPageLabelStringForPage()");
-var pl = cpdf.getPageLabelStringForPage(pdf30, 1);
-console.log("Label string is %s", pl);
+console.log("Label string is %s", cpdf.getPageLabelStringForPage(info, 1));
 console.log("---cpdf_compositionJSON()");
-composition = cpdf.compositionJSON(1000000, pdf30);
-console.log("Contains %i bytes of data", composition.length);
-cpdf.deletePdf(pdf30);
+var compjson = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var compdata = cpdf.compositionJSON(1000000, compjson);
+console.log("Contains %i bytes of data", compdata.length);
+cpdf.deletePdf(compjson);
+cpdf.deletePdf(info);
+cpdf.deletePdf(pijson);
 
-// CHAPTER 12. File Attachments
+/* CHAPTER 12. File Attachments */
 console.log("***** CHAPTER 12. File Attachments");
 var attachments = cpdf.fromFile("testinputs/has_attachments.pdf", "");
 console.log("---cpdf_attachFile()");
@@ -769,187 +690,192 @@ cpdf.attachFile("testinputs/image.pdf", attachments);
 console.log("---cpdf_attachFileToPage()");
 cpdf.attachFileToPage("testinputs/image.pdf", attachments, 1);
 console.log("---cpdf_attachFileFromMemory()");
-var empty = new Uint8Array(0);
-cpdf.attachFileFromMemory(empty, "metadata.txt", attachments);
+cpdf.attachFileFromMemory(new Uint8Array(0), "metadata.txt", attachments);
 console.log("---cpdf_attachFileToPageFromMemory()");
-cpdf.attachFileToPageFromMemory(empty, "metadata.txt", attachments, 1);
+cpdf.attachFileToPageFromMemory(new Uint8Array(0), "metadata.txt", attachments, 1);
 cpdf.toFile(attachments, "testoutputs/12with_attachments.pdf", false, false);
-console.log("---cpdf: get attachments");
-cpdf.startGetAttachments(attachments);
-var n_a = cpdf.numberGetAttachments();
-console.log("There are %d attachments to get", n_a);
-for (aa = 0; aa < n_a; aa++)
-{
-  var a_n = cpdf.getAttachmentName(aa);
-  console.log("Attachment %d is named %s", aa, a_n);
-  var a_page = cpdf.getAttachmentPage(aa);
-  console.log("It is on page %d", a_page);
-  var a_data = cpdf.getAttachmentData(aa);
-  console.log("Contains %d bytes of data", a_data.length);
+console.log("---cpdf_getAttachments()");
+var atts = cpdf.getAttachments(attachments);
+console.log("There are %i attachments to get", atts.length);
+for (var x = 0; x < atts.length; x++) {
+  console.log("Attachment %i is named %s", x, atts[x].name);
+  console.log("It is on page %i", atts[x].page);
+  console.log("Contains %i bytes of data", atts[x].data.length);
 }
-cpdf.endGetAttachments();
+console.log("---cpdf_attachmentsJSON()");
+var attjson = cpdf.attachmentsJSON(attachments, true);
+console.log("Contains %i bytes of data", attjson.length);
+var attjson_nodata = cpdf.attachmentsJSON(attachments, false);
+console.log("Without data: %s", str(attjson_nodata));
 console.log("---cpdf_removeAttachedFiles()");
 cpdf.removeAttachedFiles(attachments);
 cpdf.toFile(attachments, "testoutputs/12removed_attachments.pdf", false, false);
+console.log("---cpdf_addAttachmentsJSON()");
+cpdf.addAttachmentsJSON(attachments, attjson);
+var readded = cpdf.getAttachments(attachments);
+console.log("There are %i attachments after adding from JSON", readded.length);
+for (var x = 0; x < readded.length; x++)
+  console.log("%s on page %i, %i bytes", readded[x].name, readded[x].page, readded[x].data.length);
+cpdf.toFile(attachments, "testoutputs/12attachmentsjson.pdf", false, false);
+console.log("---cpdf_addAttachmentsJSON() with bad JSON");
+prerr(() => cpdf.addAttachmentsJSON(attachments, bytes("[{\"Page\": 0}]")));
 cpdf.deletePdf(attachments);
 
-// CHAPTER 13. Images.
+/* CHAPTER 13. Images */
 console.log("***** CHAPTER 13. Images");
-console.log("---cpdf: get images");
-var image_pdf = cpdf.fromFile("testinputs/image.pdf", "");
-var n2 = cpdf.startGetImages(image_pdf);
-for (x = 0; x < n2; x++) {
-  var objnum = cpdf.getImageObjNum(x);
-  var pages = cpdf.getImagePages(x);
-  var name = cpdf.getImageName(x);
-  var w = cpdf.getImageWidth(x);
-  var h = cpdf.getImageHeight(x);
-  var size = cpdf.getImageSize(x);
-  var bpc = cpdf.getImageBPC(x);
-  var colspace = cpdf.getImageColSpace(x);
-  var filter = cpdf.getImageFilter(x);
-  console.log("IMAGE: %d, %s, %s, %d, %d, %d, %d, %s, %s", objnum, pages, name, w, h, size, bpc, colspace, filter);
+console.log("---cpdf_getImages()");
+var images2 = cpdf.fromFile("testinputs/image.pdf", "");
+var imgs = cpdf.getImages(images2, true);
+for (var x = 0; x < imgs.length; x++) {
+  var i = imgs[x];
+  console.log("IMAGE: %i, %s, %s, %i, %i, %i, %i, %s, %s", i.objnum, i.pages, i.name, i.width,
+              i.height, i.size, i.bpc, i.colspace, i.filter);
 }
-cpdf.endGetImages();
-console.log("---cpdf: get image resolution");
-var im_n = cpdf.startGetImageResolution(image_pdf, 2.0);
-for (im = 0; im < im_n; im++)
-{
-  var im_p = cpdf.getImageResolutionPageNumber(im);
-  var im_name = cpdf.getImageResolutionImageName(im);
-  var im_xp = cpdf.getImageResolutionXPixels(im);
-  var im_yp = cpdf.getImageResolutionYPixels(im);
-  var im_xres = cpdf.getImageResolutionXRes(im);
-  var im_yres = cpdf.getImageResolutionYRes(im);
-  var objnum = cpdf.getImageResolutionObjNum(im);
-  console.log("IMAGE: %d, %s, %d, %d, %s, %s, %d", im_p, im_name, im_xp, im_yp, im_xres.toFixed(6), im_yres.toFixed(6), objnum);
+console.log("---cpdf_getImageResolution()");
+var images = cpdf.fromFile("testinputs/image.pdf", "");
+var res = cpdf.getImageResolution(images, 500000., true);
+for (var x = 0; x < res.length; x++) {
+  var ir = res[x];
+  console.log("IMAGE: %i, %s, %i, %i, %s, %s, %i", ir.page, ir.name, ir.xpixels, ir.ypixels,
+              ir.xres.toFixed(6), ir.yres.toFixed(6), ir.objnum);
 }
-cpdf.endGetImageResolution();
 console.log("---cpdf_imageResolutionJSON()");
-imageResolutionJSON = cpdf.imageResolutionJSON(image_pdf, 300);
-console.log("Contains %i bytes of data", imageResolutionJSON.length);
+var irdata = cpdf.imageResolutionJSON(images, 300., true);
+console.log("Contains %i bytes of data", irdata.length);
 console.log("---cpdf_imagesJSON()");
-imagesJSON = cpdf.imagesJSON(image_pdf);
-console.log("Contains %i bytes of data", imagesJSON.length);
+var irdata2 = cpdf.imagesJSON(images, true);
+console.log("Contains %i bytes of data", irdata2.length);
+cpdf.deletePdf(images);
+cpdf.deletePdf(images2);
 
-cpdf.deletePdf(image_pdf);
-
-// CHAPTER 14. Fonts.
+/* CHAPTER 14. Fonts */
 console.log("***** CHAPTER 14. Fonts");
-console.log("---cpdf: Get Fonts");
 var fonts = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 var fonts2 = cpdf.fromFile("testinputs/frontmatter.pdf", "");
-cpdf.startGetFontInfo(fonts);
-var n_fonts = cpdf.numberFonts();
-for (ff = 0; ff < 1; ff++)
-{
-  var page = cpdf.getFontPage(ff);
-  var f_name = cpdf.getFontName(ff);
-  var type = cpdf.getFontType(ff);
-  var encoding = cpdf.getFontEncoding(ff);
-  console.log("Page %d, font %s has type %s and encoding %s", page, f_name, type, encoding);
+console.log("---cpdf_getFonts()");
+var fontlist = cpdf.getFonts(fonts);
+for (var x = 0; x < 1; x++) {
+  console.log("Page %i, font %s has type %s and encoding %s", fontlist[x].page,
+              fontlist[x].name, fontlist[x].type, fontlist[x].encoding);
 }
-cpdf.endGetFontInfo();
 console.log("---cpdf_fontsJSON()");
 var fontsjson = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-fontsdata = cpdf.fontsJSON(fontsjson);
+var fontsdata = cpdf.fontsJSON(fontsjson);
 console.log("Contains %i bytes of data", fontsdata.length);
+console.log("---cpdf_copyFont()");
+cpdf.copyFont(fonts, fonts2, "all", 1, "/F55");
+cpdf.toFile(fonts2, "testoutputs/14copy_font.pdf", false, false);
+var copied = cpdf.getFonts(fonts2);
+for (var x = 0; x < copied.length; x++)
+  if (copied[x].page == 1) console.log("After copy, page 1 has font %s", copied[x].name);
+console.log("---cpdf_copyFont() with a missing font");
+prerr(() => cpdf.copyFont(fonts, fonts2, "all", 1, "/NoSuchFont"));
+console.log("---cpdf_getMissingFonts()");
+var hello = cpdf.fromFile("hello.pdf", "");
+var missing = cpdf.getMissingFonts(hello, "all");
+console.log("There are %i missing fonts", missing.length);
+for (var x = 0; x < missing.length; x++)
+  console.log("Page %i, font %s, type %s, basefont %s, encoding %s", missing[x].page,
+              missing[x].name, missing[x].type, missing[x].basefont, missing[x].encoding);
+cpdf.deletePdf(hello);
+console.log("---cpdf_embedMissingFonts()");
+cpdf.setToolPath("gs", "/no/such/gs");
+expected(() => cpdf.embedMissingFonts("hello.pdf", "testoutputs/14embedded.pdf"));
+cpdf.setToolPath("gs", "gs");
+console.log("---cpdf_extractFontFile()");
+var fontfile = cpdf.extractFontFile(fonts, 1, "/F55");
+console.log("Font file has %i bytes", fontfile.length);
+console.log("---cpdf_extractFontFile() by base font name");
+fontfile = cpdf.extractFontFile(fonts, 1, "/MBTGWJ+NimbusSanL-Bold");
+console.log("Font file has %i bytes", fontfile.length);
+console.log("---cpdf_extractFontFile() with a missing font");
+expected(() => cpdf.extractFontFile(fonts, 1, "/NoSuchFont"));
+console.log("---cpdf_getFontTable()");
+var table = cpdf.getFontTable(fonts, 1, "/F55");
+console.log("Font table has %i entries", table.length);
+for (var x = 0; x < table.length && x < 3; x++)
+  console.log("%i = U+%s (%s - %s) = %s", table[x].code, table[x].unicode, table[x].utf8,
+              table[x].unicodename, table[x].glyphname);
+console.log("---cpdf_getFontTable() by base font name");
+table = cpdf.getFontTable(fonts, 1, "/MBTGWJ+NimbusSanL-Bold");
+console.log("Font table has %i entries", table.length);
 console.log("---cpdf_removeFonts()");
 cpdf.removeFonts(fonts);
 cpdf.toFile(fonts, "testoutputs/14remove_fonts.pdf", false, false);
-console.log("---cpdf_copyFont()");
-var all = cpdf.all(fonts);
-cpdf.copyFont(fonts, fonts2, all, 1, "/Font");
 cpdf.deletePdf(fonts);
 cpdf.deletePdf(fonts2);
+cpdf.deletePdf(fontsjson);
 
-// CHAPTER 15. PDF and JSON
+/* CHAPTER 15. PDF and JSON */
 console.log("***** CHAPTER 15. PDF and JSON");
-var jsonpdf = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 console.log("---cpdf_outputJSON()");
-cpdf.outputJSON("testoutputs/15json.json", false, false, false, jsonpdf);
-cpdf.outputJSON("testoutputs/15jsonnostream.json", false, true, false, jsonpdf);
-cpdf.outputJSON("testoutputs/15jsonparsed.json", true, false, false, jsonpdf);
-cpdf.outputJSON("testoutputs/15jsondecomp.json", false, false, true, jsonpdf);
-console.log("---cpdf_fromJSON()");
-var fromjsonpdf = cpdf.fromJSON("testoutputs/15jsonparsed.json");
-cpdf.toFile(fromjsonpdf, "testoutputs/15fromjson.pdf", false, false);
-console.log("---cpdf_outputJSONMemory()");
-var jbuf = cpdf.outputJSONMemory(false, false, false, fromjsonpdf);
-console.log("---cpdf_fromJSONMemory()");
+var json = cpdf.fromFile("hello.pdf", "");
+cpdf.outputJSON("testoutputs/15json.json", false, false, false, json);
+cpdf.outputJSON("testoutputs/15jsonnostream.json", false, true, false, json);
+cpdf.outputJSON("testoutputs/15jsonparsed.json", true, true, true, json);
+cpdf.outputJSON("testoutputs/15jsondecomp.json", false, false, true, json);
+var jsonpdf = cpdf.fromJSON("testoutputs/15json.json");
+cpdf.toFile(jsonpdf, "testoutputs/15fromjson.pdf", false, false);
+var jbuf = cpdf.outputJSONMemory(false, false, false, jsonpdf);
 var jfrommem = cpdf.fromJSONMemory(jbuf);
 cpdf.toFile(jfrommem, "testoutputs/15fromJSONMemory.pdf", false, false);
+cpdf.deletePdf(json);
 cpdf.deletePdf(jsonpdf);
-cpdf.deletePdf(fromjsonpdf);
 cpdf.deletePdf(jfrommem);
 
-// CHAPTER 16. Optional Content Groups
-console.log("***** CHAPTER 16. Optional Content Groups");
+/* CHAPTER 16. Optional Content Groups */
 var ocg = cpdf.fromFile("testinputs/has_ocgs.pdf", "");
-console.log("---cpdf: Get OCG List");
-var n2 = cpdf.startGetOCGList(ocg);
-for(x = 0; x < n2; x++)
-{
-  console.log(cpdf.ocgListEntry(x));
-}
-cpdf.endGetOCGList();
+console.log("***** CHAPTER 16. Optional Content Groups");
+console.log("---cpdf_getOCGList()");
+var ocgs = cpdf.getOCGList(ocg);
+console.log("%s", ocgs[0]);
 console.log("---cpdf_OCGCoalesce()");
 cpdf.ocgCoalesce(ocg);
 console.log("---cpdf_OCGRename()");
-cpdf.ocgRename(ocg, "From", "To");
+cpdf.ocgRename(ocg, "Layer 1", "Layer 2");
 console.log("---cpdf_OCGOrderAll()");
 cpdf.ocgOrderAll(ocg);
 cpdf.deletePdf(ocg);
 
-// CHAPTER 17. Creating New PDFs
+/* CHAPTER 17. Creating New PDFs */
 console.log("***** CHAPTER 17. Creating New PDFs");
 console.log("---cpdf_blankDocument()");
+var blankdoc = cpdf.blankDocument(100.0, 200.0, 20);
+cpdf.toFile(blankdoc, "testoutputs/17blank.pdf", false, false);
 console.log("---cpdf_blankDocumentPaper()");
-
-var new1 = cpdf.blankDocument(100.0, 200.0, 20);
-var new2 = cpdf.blankDocumentPaper(cpdf.a4portrait, 10);
-cpdf.toFile(new1, "testoutputs/17blank.pdf", false, false);
-cpdf.toFile(new2, "testoutputs/17blanka4.pdf", false, false);
+var blanksized = cpdf.blankDocumentPaper(cpdf.a4portrait, 10);
+cpdf.toFile(blanksized, "testoutputs/17blanka4.pdf", false, false);
 console.log("---cpdf_textToPDF()");
-var ttpdf = cpdf.textToPDF(500.0, 600.0, "A", 8.0, "../cpdflib-source/cpdflibtest.c");
-console.log("---cpdf_textToPDFMemory()");
-var data = Buffer.from("Hello, World!");
-var ttpdf2 = cpdf.textToPDFMemory(500, 600, "A", 8, data);
-console.log("---cpdf_textToPDFPaper()");
-var ttpdfpaper = cpdf.textToPDFPaper(cpdf.a4portrait, "A", 10.0, "../cpdflib-source/cpdflibtest.c");
+var ttpdf = cpdf.textToPDF(500.0, 600.0, "A", 8.0, 0.0, 0.0, 0.5, 72.0, "cpdflibtest.js");
 cpdf.toFile(ttpdf, "testoutputs/17ttpdf.pdf", false, false);
+console.log("---cpdf_textToPDFMemory()");
+var hw = bytes("Hello, World!");
+var ttpdf2 = cpdf.textToPDFMemory(500.0, 600.0, "A", 8.0, 0.0, 0.0, 0.0, -1.0, hw);
+cpdf.toFile(ttpdf2, "testoutputs/17ttpdf2.pdf", false, false);
+console.log("---cpdf_textToPDFPaper()");
+var ttpdfpaper = cpdf.textToPDFPaper(cpdf.a4portrait, "A", 10.0, 0.0, 0.0, 0.0, -1.0, "cpdflibtest.js");
 cpdf.toFile(ttpdfpaper, "testoutputs/17ttpdfpaper.pdf", false, false);
 console.log("---cpdf_textToPDFPaperMemory()");
-var ttpdfpaper2 = cpdf.textToPDFPaperMemory(cpdf.a4portrait, "A", 10.0, data);
-cpdf.toFile(ttpdf2, "testoutputs/17ttpdf2.pdf", false, false);
+var ttpdfpaper2 = cpdf.textToPDFPaperMemory(cpdf.a4portrait, "A", 10.0, 1.0, 0.0, 0.0, 36.0, hw);
 cpdf.toFile(ttpdfpaper2, "testoutputs/17ttpdfpaper2.pdf", false, false);
-cpdf.deletePdf(new1);
-cpdf.deletePdf(new2);
 console.log("---cpdf_fromPNG()");
 var png = cpdf.fromPNG("testinputs/png.png");
 cpdf.toFile(png, "testoutputs/17png.pdf", false, false);
 console.log("---cpdf_fromPNGMemory()");
-var pngfile = fs.readFileSync("testinputs/png.png");
-var png2 = cpdf.fromPNGMemory(pngfile);
+var png2 = cpdf.fromPNGMemory(fs.readFileSync("testinputs/png.png"));
 cpdf.toFile(png2, "testoutputs/17png2.pdf", false, false);
 console.log("---cpdf_fromJPEG()");
 var jpg = cpdf.fromJPEG("testinputs/jpg.jpg");
 cpdf.toFile(jpg, "testoutputs/17jpg.pdf", false, false);
 console.log("---cpdf_fromJPEGMemory()");
-var jpgfile = fs.readFileSync("testinputs/jpg.jpg")
-var jpg2 = cpdf.fromJPEGMemory(jpgfile);
+var jpg2 = cpdf.fromJPEGMemory(fs.readFileSync("testinputs/jpg.jpg"));
 cpdf.toFile(jpg2, "testoutputs/17jpg2.pdf", false, false);
-cpdf.deletePdf(png);
-cpdf.deletePdf(jpg);
-cpdf.deletePdf(png2);
-cpdf.deletePdf(jpg2);
-//cpdf.deletePdf(ttpdf);
-//cpdf.deletePdf(ttpdfpaper);
+[ttpdf, ttpdfpaper, ttpdf2, ttpdfpaper2, blankdoc, blanksized, png, jpg, png2, jpg2].forEach(cpdf.deletePdf);
 
-// CHAPTER 18. Drawing on PDFs
+/* CHAPTER 18. Drawing on PDFs */
 console.log("***** CHAPTER 18. Drawing on PDFs");
 var draw = cpdf.fromFile("hello.pdf", "");
-var drawall = cpdf.all(draw);
+var drawall = "all";
 console.log("---cpdf_drawBegin()");
 cpdf.drawBegin();
 console.log("---cpdf_drawTo()");
@@ -959,44 +885,44 @@ cpdf.drawLine(100, 100);
 console.log("---cpdf_drawStroke()");
 cpdf.drawStroke();
 console.log("---cpdf_drawRect()");
-cpdf.drawRect(200, 200, 300, 300);
+cpdf.drawRect(200.0, 200.0, 300.0, 300.0);
 cpdf.drawFill();
 console.log("---cpdf_drawBez()");
-cpdf.drawTo(300, 300);
-cpdf.drawStrokeColRGB(1, 0, 0);
-cpdf.drawBez(100, 200, 100, 100, 200, 250);
+cpdf.drawTo(300.0, 300.0);
+cpdf.drawStrokeColRGB(1.0, 0.0, 0.0);
+cpdf.drawBez(100.0, 200.0, 100.0, 100.0, 200.0, 250.0);
 console.log("---cpdf_drawBez23()");
-cpdf.drawBez23(50, 450, 200, 50);
+cpdf.drawBez23(50.0, 450.0, 200.0, 50.0);
 console.log("---cpdf_drawBez13()");
-cpdf.drawBez13(75, 150, 123, 456);
+cpdf.drawBez13(75.0, 150.0, 123.0, 456.0);
 cpdf.drawStroke();
 console.log("---cpdf_drawCircle()");
-cpdf.drawFillColRGB(0, 1, 0.5);
-cpdf.drawCircle(500, 400, 50);
+cpdf.drawFillColRGB(0.0, 1.0, 0.5);
+cpdf.drawCircle(500.0, 400.0, 50.0);
 cpdf.drawFill();
 console.log("---cpdf_drawStrokeColGrey()");
 cpdf.drawStrokeColGrey(0.5);
 cpdf.drawCircle(500.0, 420.0, 50.0);
 cpdf.drawStroke();
 console.log("---cpdf_drawStrokeColRGB()");
-cpdf.drawStrokeColRGB(0.5, 0, 0.5);
-cpdf.drawCircle(500, 440, 50);
+cpdf.drawStrokeColRGB(0.5, 0.0, 0.5);
+cpdf.drawCircle(500.0, 440.0, 50.0);
 cpdf.drawStroke();
 console.log("---cpdf_drawStrokeColCYMK()");
 cpdf.drawStrokeColCYMK(0.3, 0.4, 0.5, 0.1);
-cpdf.drawCircle(500, 460, 50);
-cpdf.drawStroke()
+cpdf.drawCircle(500.0, 460.0, 50.0);
+cpdf.drawStroke();
 console.log("---cpdf_drawFillColGrey()");
 cpdf.drawFillColGrey(0.5);
-cpdf.drawCircle(500, 480, 50);
+cpdf.drawCircle(500.0, 480.0, 50.0);
 cpdf.drawFill();
 console.log("---cpdf_drawFillColRGB()");
-cpdf.drawFillColRGB(0.5, 0, 0.5);
-cpdf.drawCircle(500, 500, 50);
+cpdf.drawFillColRGB(0.5, 0.0, 0.5);
+cpdf.drawCircle(500.0, 500.0, 50.0);
 cpdf.drawFill();
 console.log("---cpdf_drawFillColCYMK()");
 cpdf.drawFillColCYMK(0.3, 0.4, 0.5, 0.1);
-cpdf.drawCircle(500, 520, 50);
+cpdf.drawCircle(500.0, 520.0, 50.0);
 cpdf.drawFill();
 console.log("---cpdf_drawFill()");
 cpdf.drawFill();
@@ -1137,13 +1063,11 @@ cpdf.drawMScale(0, 0, 100, 100);
 console.log("---cpdf_drawJPEG()");
 cpdf.drawJPEG("A", "testinputs/jpg.jpg");
 console.log("---cpdf_drawJPEGMemory()");
-var jpeg = fs.readFileSync("testinputs/jpg.jpg");
-cpdf.drawJPEGMemory("A2", jpeg);
+cpdf.drawJPEGMemory("A2", fs.readFileSync("testinputs/jpg.jpg"));
 console.log("---cpdf_drawPNG()");
 cpdf.drawPNG("B", "testinputs/png.png");
 console.log("---cpdf_drawPNGMemory()");
-var png = fs.readFileSync("testinputs/png.png");
-cpdf.drawPNGMemory("B2", png);
+cpdf.drawPNGMemory("B2", fs.readFileSync("testinputs/png.png"));
 console.log("---cpdf_drawImage()");
 cpdf.drawImage("A");
 cpdf.drawMScale(0, 0, 0.95, 0.95);
@@ -1204,93 +1128,396 @@ cpdf.drawBT();
 cpdf.drawText("Another page");
 cpdf.drawET();
 console.log("---cpdf_drawEndExtended()");
-//console.log("---cpdf_drawEnd()");
-//cpdf.drawEnd(draw, drawall);
 cpdf.drawEndExtended(draw, drawall, true, 10, "filename.txt");
 cpdf.toFile(draw, "testoutputs/drawn.pdf", false, false);
+cpdf.deletePdf(draw);
 
-// CHAPTER 19. Miscellaneous
+/* CHAPTER 19. Miscellaneous */
 console.log("***** CHAPTER 19. Miscellaneous");
-var misc = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc2 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc3 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc4 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc5 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc6 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc7 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc8 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc9 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc10 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc11 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc12 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc13 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc14 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc15 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var misc16 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-var all = cpdf.all(misc);
-var misclogo = cpdf.fromFile("testinputs/logo.pdf", "")
+var misc = [];
+for (var x = 1; x <= 16; x++) misc[x] = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var misclogo = cpdf.fromFile("testinputs/logo.pdf", "");
+var misc_r = "all";
 console.log("---cpdf_draft()");
-cpdf.draft(misc, all, true);
-cpdf.toFile(misc, "testoutputs/99draft.pdf", false, false);
+cpdf.draft(misc[1], misc_r, true);
+cpdf.toFile(misc[1], "testoutputs/99draft.pdf", false, false);
 console.log("---cpdf_removeAllText()");
-cpdf.removeAllText(misc2, all);
-cpdf.toFile(misc2, "testoutputs/99removealltext.pdf", false, false);
+cpdf.removeAllText(misc[2], misc_r);
+cpdf.toFile(misc[2], "testoutputs/99removealltext.pdf", false, false);
 console.log("---cpdf_blackText()");
-cpdf.blackText(misc3, all);
-cpdf.toFile(misc3, "testoutputs/99blacktext.pdf", false, false);
+cpdf.blackText(misc[3], misc_r);
+cpdf.toFile(misc[3], "testoutputs/99blacktext.pdf", false, false);
 console.log("---cpdf_blackLines()");
-cpdf.blackLines(misc4, all);
-cpdf.toFile(misc4, "testoutputs/99blacklines.pdf", false, false);
+cpdf.blackLines(misc[4], misc_r);
+cpdf.toFile(misc[4], "testoutputs/99blacklines.pdf", false, false);
 console.log("---cpdf_blackFills()");
-cpdf.blackFills(misc5, all);
-cpdf.toFile(misc5, "testoutputs/99blackfills.pdf", false, false);
+cpdf.blackFills(misc[5], misc_r);
+console.log("---cpdf_revealText()");
+var reveal = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.revealText(reveal, misc_r);
+cpdf.toFile(reveal, "testoutputs/99revealtext.pdf", false, false);
+console.log("---cpdf_getSpotColours()");
+cpdf.deletePdf(reveal);
+var spot = cpdf.fromFile("testinputs/spot.pdf", "");
+var spots = cpdf.getSpotColours(spot);
+console.log("There are %i spot colours", spots.length);
+for (var x = 0; x < spots.length; x++) console.log("Spot colour %s", spots[x]);
+cpdf.deletePdf(spot);
+cpdf.toFile(misc[5], "testoutputs/99blackfills.pdf", false, false);
 console.log("---cpdf_thinLines()");
-cpdf.thinLines(misc6, all, 2.0);
-cpdf.toFile(misc6, "testoutputs/99thinlines.pdf", false, false);
+cpdf.thinLines(misc[6], misc_r, 2.0);
+cpdf.toFile(misc[6], "testoutputs/99thinlines.pdf", false, false);
 console.log("---cpdf_copyId()");
-cpdf.copyId(misclogo, misc7);
-cpdf.toFile(misc7, "testoutputs/99copyid.pdf", false, false);
+cpdf.copyId(misclogo, misc[7]);
+cpdf.toFile(misc[7], "testoutputs/99copyid.pdf", false, false);
 console.log("---cpdf_removeId()");
-cpdf.removeId(misc8);
-cpdf.toFile(misc8, "testoutputs/99removeid.pdf", false, false);
+cpdf.removeId(misc[8]);
+cpdf.toFile(misc[8], "testoutputs/99removeid.pdf", false, false);
 console.log("---cpdf_setVersion()");
-cpdf.setVersion(misc9, 1);
-cpdf.toFile(misc9, "testoutputs/99setversion.pdf", false, false);
+cpdf.setVersion(misc[9], 1);
+cpdf.toFile(misc[9], "testoutputs/99setversion.pdf", false, false);
 console.log("---cpdf_setFullVersion()");
-cpdf.setFullVersion(misc10, 2, 0);
-cpdf.toFile(misc10, "testoutputs/99setfullversion.pdf", false, false);
+cpdf.setFullVersion(misc[10], 2, 0);
+cpdf.toFile(misc[10], "testoutputs/99setfullversion.pdf", false, false);
 console.log("---cpdf_removeDictEntry()");
-cpdf.removeDictEntry(misc11, "/Producer");
-cpdf.toFile(misc11, "testoutputs/99removedictentry.pdf", false, false);
+cpdf.removeDictEntry(misc[11], "/Producer");
+cpdf.toFile(misc[11], "testoutputs/99removedictentry.pdf", false, false);
 console.log("---cpdf_removeDictEntrySearch()");
-cpdf.removeDictEntrySearch(misc13, "/Producer", "1");
-cpdf.toFile(misc13, "testoutputs/99removedictentrysearch.pdf", false, false);
+cpdf.removeDictEntrySearch(misc[13], "/Producer", "1");
+cpdf.toFile(misc[13], "testoutputs/99removedictentrysearch.pdf", false, false);
 console.log("---cpdf_replaceDictEntry()");
-cpdf.replaceDictEntry(misc14, "/Producer", "\"NewProducer\"");
-cpdf.toFile(misc14, "testoutputs/99replacedictentry.pdf", false, false);
+cpdf.replaceDictEntry(misc[14], "/Producer", "\"NewProducer\"");
+cpdf.toFile(misc[14], "testoutputs/99replacedictentry.pdf", false, false);
 console.log("---cpdf_replaceDictEntrySearch()");
-cpdf.replaceDictEntrySearch(misc15, "/Producer", "\"NewProducer2\"", "\"pdfTeX-1.40.22\"");
-cpdf.toFile(misc15, "testoutputs/99replacedictentrysearch.pdf", false, false);
+cpdf.replaceDictEntrySearch(misc[15], "/Producer", "\"NewProducer2\"", "\"pdfTeX-1.40.22\"");
+cpdf.toFile(misc[15], "testoutputs/99replacedictentrysearch.pdf", false, false);
 console.log("---cpdf_getDictEntries()");
-var entries = cpdf.getDictEntries(misc16, "/Producer");
-console.log("length of entries data = %d", entries.length);
+var geddata = cpdf.getDictEntries(misc[16], "/Producer");
+console.log("length of entries data = %i", geddata.length);
 console.log("---cpdf_removeClipping()");
-cpdf.removeClipping(misc12, all);
-cpdf.toFile(misc12, "testoutputs/99removeclipping.pdf", false, false);
-cpdf.deletePdf(misc);
-cpdf.deletePdf(misc2);
-cpdf.deletePdf(misc3);
-cpdf.deletePdf(misc4);
-cpdf.deletePdf(misc5);
-cpdf.deletePdf(misc6);
-cpdf.deletePdf(misc7);
-cpdf.deletePdf(misc8);
-cpdf.deletePdf(misc9);
-cpdf.deletePdf(misc10);
-cpdf.deletePdf(misc11);
-cpdf.deletePdf(misc12);
-cpdf.deletePdf(misc13);
-cpdf.deletePdf(misc14);
-cpdf.deletePdf(misc15);
-cpdf.deletePdf(misc16);
+cpdf.removeClipping(misc[12], misc_r);
+cpdf.toFile(misc[12], "testoutputs/99removeclipping.pdf", false, false);
+for (var x = 1; x <= 16; x++) cpdf.deletePdf(misc[x]);
 cpdf.deletePdf(misclogo);
+
+/* Functions added for cpdf 2.8 - 2.9.3, by chapter */
+console.log("***** NEW FUNCTIONS (cpdf 2.8 - 2.9.3)");
+
+/* CHAPTER 1. Basics */
+console.log("---cpdf_numberRevisions()");
+console.log("revisions = %i", cpdf.numberRevisions("testinputs/cpdflibmanual.pdf"));
+console.log("---cpdf_fromFileRevision()");
+var rev = cpdf.fromFileRevision("testinputs/cpdflibmanual.pdf", "", 1);
+console.log("pages = %i", cpdf.pages(rev));
+cpdf.deletePdf(rev);
+console.log("---cpdf_setToolPath()");
+cpdf.setToolPath("gs", "gs");
+cpdf.setToolPath("magick", "magick");
+expected(() => cpdf.setToolPath("nosuchtool", "x"));
+
+console.log("---cpdf_toMemoryExt()");
+var n1 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var mem = cpdf.toMemoryExt(n1, false, false, true, true, true);
+console.log("---cpdf_pagesFastMemory()");
+console.log("pages = %i", cpdf.pagesFastMemory("", mem));
+var perms = [cpdf.noEdit, cpdf.noCopy];
+console.log("---cpdf_toMemoryEncrypted()");
+cpdf.deletePdf(n1);
+n1 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+mem = cpdf.toMemoryEncrypted(n1, cpdf.aes256bitisotrue, perms, "owner", "user", false, false);
+var fromenc = cpdf.fromMemory(mem, "user");
+console.log("encrypted in memory, read back with user password: %i pages",
+            cpdf.pagesFastMemory("user", mem));
+cpdf.deletePdf(fromenc);
+console.log("---cpdf_toMemoryEncryptedExt()");
+var n1b = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+mem = cpdf.toMemoryEncryptedExt(n1b, cpdf.aes128bittrue, perms, "owner", "", false, false, true, true, true);
+console.log("encrypted length > 0: %i", n(mem.length > 0));
+cpdf.deletePdf(n1);
+cpdf.deletePdf(n1b);
+
+/* CHAPTER 0. Preliminaries */
+console.log("---cpdf_setProcessStructTrees()");
+cpdf.setProcessStructTrees(true);
+var uastamp = cpdf.blankDocumentPDFUA(cpdf.pdfua2, "Stamped PDF/UA-2", cpdf.a4portrait, 1);
+cpdf.addTextSimple(uastamp, "all", "Added with struct tree processing", cpdf.top, 50.0, 0.0,
+                   "Helvetica", 20.0);
+cpdf.toFile(uastamp, "testoutputs/00processstructtrees.pdf", false, false);
+cpdf.setProcessStructTrees(false);
+cpdf.deletePdf(uastamp);
+
+/* CHAPTER 6. Bookmarks */
+console.log("---cpdf_getBookmarksJSON() preserving actions");
+var n6 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var n6data = cpdf.getBookmarksJSON(n6, true);
+cpdf.setBookmarksJSON(n6, n6data);
+cpdf.toFile(n6, "testoutputs/06bookmarksjsonactions.pdf", false, false);
+cpdf.deletePdf(n6);
+
+/* CHAPTER 3. Pages */
+var n3 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var n3r = "all";
+console.log("---cpdf_centerToFit()");
+cpdf.centerToFit(n3, n3r, 800.0, 900.0);
+cpdf.toFile(n3, "testoutputs/03centertofit.pdf", false, false);
+console.log("---cpdf_centerToFitPaper()");
+cpdf.centerToFitPaper(n3, n3r, cpdf.a3portrait);
+cpdf.toFile(n3, "testoutputs/03centertofitpaper.pdf", false, false);
+console.log("---cpdf_stretch()");
+cpdf.stretch(n3, n3r, 300.0, 600.0);
+cpdf.toFile(n3, "testoutputs/03stretch.pdf", false, false);
+cpdf.deletePdf(n3);
+
+/* CHAPTER 7. Presentations */
+console.log("---cpdf_presentation()");
+var n7 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.presentation(n7, "1-5", "Split", 10.0, true, true, 0, 1.0);
+cpdf.toFile(n7, "testoutputs/07presentation.pdf", false, false);
+cpdf.deletePdf(n7);
+
+/* CHAPTER 10. Annotations */
+var n10 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var n10b = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var n10r = "all";
+var n10one = "1";
+console.log("---cpdf_flattenAnnotations()");
+cpdf.flattenAnnotations(n10, n10r, "", "/Link");
+cpdf.toFile(n10, "testoutputs/10flattened.pdf", false, false);
+console.log("---cpdf_copyAnnotations()");
+cpdf.removeAnnotations(n10b, n10r, "", "");
+cpdf.copyAnnotations(n10, n10b, n10r);
+cpdf.toFile(n10b, "testoutputs/10copyannotations.pdf", false, false);
+console.log("---cpdf_addRedactionAnnotation()");
+var n10c = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.addRedactionAnnotation(n10c, n10one, 100.0, 100.0, 300.0, 200.0, "REDACTED", "Helvetica", 14.0);
+console.log("annotations on page 1 = %i", cpdf.numAnnots(n10c, 1));
+cpdf.toFile(n10c, "testoutputs/10redactionannotation.pdf", false, false);
+cpdf.deletePdf(n10);
+cpdf.deletePdf(n10b);
+cpdf.deletePdf(n10c);
+
+/* CHAPTER 11. Document Information and Metadata */
+var n11 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+console.log("---cpdf_setLanguage()");
+cpdf.setLanguage(n11, "en-GB");
+console.log("---cpdf_getLanguage()");
+console.log("language = %s", cpdf.getLanguage(n11));
+console.log("---cpdf_removeAllMetadata()");
+cpdf.removeAllMetadata(n11);
+cpdf.toFile(n11, "testoutputs/11removeallmetadata.pdf", false, false);
+console.log("---cpdf_addPageLabelsJSON()");
+var pljson =
+  "[{\"labelstyle\": \"UppercaseRoman\", \"labelprefix\": \"Intro-\", " +
+  "\"startpage\": 1, \"startvalue\": 1}, " +
+  "{\"labelstyle\": \"DecimalArabic\", \"labelprefix\": null, " +
+  "\"startpage\": 3, \"startvalue\": 1}]";
+cpdf.removePageLabels(n11);
+cpdf.addPageLabelsJSON(n11, bytes(pljson));
+console.log("label for page 2 = %s", cpdf.getPageLabelStringForPage(n11, 2));
+cpdf.toFile(n11, "testoutputs/11pagelabelsjson.pdf", false, false);
+console.log("---cpdf_signatureInfoJSON()");
+var sigdata = cpdf.signatureInfoJSON(n11);
+console.log("signature info: %s", str(sigdata));
+cpdf.deletePdf(n11);
+
+/* CHAPTER 12. File Attachments */
+var n12 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+console.log("---cpdf_attachFileExtended()");
+cpdf.attachFileExtended("testinputs/OFL.txt", n12, 0, "Supplement", "The font licence");
+cpdf.attachFileExtended("testinputs/png.png", n12, 1, "", "");
+cpdf.toFile(n12, "testoutputs/12attachextended.pdf", false, false);
+console.log("---cpdf_getAttachments()");
+var n12a = cpdf.getAttachments(n12);
+for (var x = 0; x < n12a.length; x++) {
+  console.log("attachment %s, page %i, description '%s', relationship '%s'", n12a[x].name,
+              n12a[x].page, n12a[x].description, n12a[x].relationship);
+}
+cpdf.deletePdf(n12);
+
+/* CHAPTER 13. Images */
+var n13 = cpdf.fromFile("testinputs/image.pdf", "");
+var n13r = "all";
+console.log("---cpdf_extractImages()");
+prerr(() => cpdf.extractImages(n13, n13r, "testoutputs/13extracted%%%", false, true));
+prerr(() => cpdf.extractImages(n13, n13r, "testoutputs/13extractedmerged%%%", true, false));
+console.log("---cpdf_extractSingleImage()");
+prerr(() => cpdf.extractSingleImage(n13, 5, "testoutputs/13extractedsingle", false));
+console.log("---cpdf_processImages()");
+prerr(() => cpdf.processImages(n13, n13r, 100.0, 50.0, 101.0, "None", 0.0, 101.0, 100.0, 0.0, false));
+cpdf.toFile(n13, "testoutputs/13processimages.pdf", false, false);
+cpdf.deletePdf(n13);
+var n13b = cpdf.fromFile("hello.pdf", "");
+var n13br = "all";
+console.log("---cpdf_rasterize()");
+prerr(() => cpdf.rasterize(n13b, n13br, "png16m", 72.0));
+cpdf.toFile(n13b, "testoutputs/13rasterize.pdf", false, false);
+console.log("---cpdf_outputImages()");
+var n13c = cpdf.fromFile("hello.pdf", "");
+prerr(() => cpdf.outputImages(n13c, n13br, "testoutputs/13outputimage%%%.png", "png16m", 72.0));
+cpdf.deletePdf(n13b);
+cpdf.deletePdf(n13c);
+
+/* CHAPTER 15. PDF and JSON */
+console.log("---cpdf_pageContentJSON()");
+var n15 = cpdf.fromFile("hello.pdf", "");
+var pcjdata = cpdf.pageContentJSON(n15, "all");
+console.log("page content JSON length > 0: %i", n(pcjdata.length > 0));
+cpdf.deletePdf(n15);
+
+/* CHAPTER 16. Optional Content Groups */
+var n16 = cpdf.fromFile("testinputs/has_ocgs.pdf", "");
+console.log("---cpdf_OCGReplace()");
+cpdf.ocgReplace(n16, "testinputs/ocgs.json");
+var n16ocgs = cpdf.getOCGList(n16);
+for (var x = 0; x < n16ocgs.length; x++) console.log("OCG: %s", n16ocgs[x]);
+cpdf.toFile(n16, "testoutputs/16ocgreplace.pdf", false, false);
+console.log("---cpdf_OCGRemove()");
+cpdf.ocgRemove(n16);
+console.log("OCGs after removal = %i", cpdf.getOCGList(n16).length);
+cpdf.toFile(n16, "testoutputs/16ocgremove.pdf", false, false);
+cpdf.deletePdf(n16);
+
+/* CHAPTER 17. Creating New PDFs */
+console.log("---cpdf_blankDocumentPDFUA()");
+var ua1 = cpdf.blankDocumentPDFUA(cpdf.pdfua1, "PDF/UA-1 Document", cpdf.a4portrait, 2);
+cpdf.toFile(ua1, "testoutputs/17pdfua1.pdf", false, false);
+var ua2 = cpdf.blankDocumentPDFUA(cpdf.pdfua2, "PDF/UA-2 Document", cpdf.usletterportrait, 1);
+cpdf.toFile(ua2, "testoutputs/17pdfua2.pdf", false, false);
+console.log("---cpdf_portfolio()");
+var n17 = cpdf.fromFile("testinputs/logo.pdf", "");
+cpdf.portfolio(n17, ["hello.pdf", "testinputs/png.png"], ["Source", ""], ["A hello world PDF", ""]);
+cpdf.toFile(n17, "testoutputs/17portfolio.pdf", false, false);
+cpdf.deletePdf(n17);
+
+/* CHAPTER 19. Miscellaneous */
+var n19 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var n19r = "all";
+console.log("---cpdf_containsJavaScript()");
+console.log("contains JavaScript = %i", n(cpdf.containsJavaScript(n19)));
+console.log("---cpdf_removeJavaScript()");
+cpdf.removeJavaScript(n19);
+console.log("---cpdf_removeArticleThreads()");
+cpdf.removeArticleThreads(n19);
+console.log("---cpdf_removePagePiece()");
+cpdf.removePagePiece(n19);
+console.log("---cpdf_removeSearchIndex()");
+cpdf.removeSearchIndex(n19);
+console.log("---cpdf_removeOutputIntents()");
+cpdf.removeOutputIntents(n19);
+console.log("---cpdf_removeWebCapture()");
+cpdf.removeWebCapture(n19);
+console.log("---cpdf_removeProcsets()");
+cpdf.removeProcsets(n19);
+console.log("---cpdf_removeAcroForm()");
+cpdf.removeAcroForm(n19);
+console.log("---cpdf_removeThumbnails()");
+cpdf.removeThumbnails(n19);
+console.log("---cpdf_removePageComments()");
+cpdf.removePageComments(n19);
+console.log("---cpdf_removeMarkedContent()");
+cpdf.removeMarkedContent(n19, n19r);
+cpdf.toFile(n19, "testoutputs/19removals.pdf", false, false);
+console.log("---cpdf_sanitize()");
+var n19b = cpdf.fromFile("testinputs/has_attachments.pdf", "");
+cpdf.sanitize(n19b);
+console.log("attachments after sanitize = %i", cpdf.getAttachments(n19b).length);
+cpdf.toFile(n19b, "testoutputs/19sanitize.pdf", false, false);
+cpdf.deletePdf(n19b);
+console.log("---cpdf_getObjJSON()");
+console.log("/Root/PageMode = %s", str(cpdf.getObjJSON(n19, "/Root/PageMode")));
+console.log("---cpdf_replaceObj()");
+cpdf.replaceObj(n19, "/Root/PageMode", "{\"N\": \"/UseThumbs\"}");
+console.log("/Root/PageMode = %s", str(cpdf.getObjJSON(n19, "/Root/PageMode")));
+console.log("---cpdf_extractStream()");
+var n19s = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var streamdata = cpdf.extractStream(n19s, "P1/Contents", true);
+console.log("decompressed page 1 content length > 0: %i", n(streamdata.length > 0));
+fs.writeFileSync("testoutputs/19stream.txt", streamdata);
+console.log("---cpdf_replaceStream()");
+cpdf.replaceStream(n19s, "P1/Contents", "testoutputs/19stream.txt");
+cpdf.toFile(n19s, "testoutputs/19replacestream.pdf", false, false);
+cpdf.deletePdf(n19s);
+console.log("---cpdf_removeObj()");
+var n19c = cpdf.fromFile("hello.pdf", "");
+cpdf.removeObj(n19c, "1");
+cpdf.deletePdf(n19c);
+cpdf.deletePdf(n19);
+
+/* CHAPTER 20. Accessibility (PDF/UA) */
+console.log("***** CHAPTER 20. Accessibility (PDF/UA)");
+console.log("---cpdf_verifyJSON()");
+var verdata = cpdf.verifyJSON(ua1, "");
+console.log("PDF/UA-1 verification of blank PDF/UA-1 document: %s", str(verdata));
+var n20 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+verdata = cpdf.verifyJSON(n20, "");
+console.log("PDF/UA-1 verification of manual has failures: %i", n(verdata.length > 5));
+console.log("---cpdf_markAs()");
+cpdf.markAs(n20, cpdf.pdfua1);
+cpdf.toFile(n20, "testoutputs/20markas.pdf", false, false);
+console.log("---cpdf_removeMark()");
+cpdf.removeMark(n20);
+cpdf.toFile(n20, "testoutputs/20removemark.pdf", false, false);
+console.log("---cpdf_extractStructTree()");
+var stdata = cpdf.extractStructTree(ua1);
+console.log("structure tree JSON length > 0: %i", n(stdata.length > 0));
+console.log("---cpdf_replaceStructTree()");
+cpdf.replaceStructTree(ua1, stdata);
+cpdf.toFile(ua1, "testoutputs/20replacestructtree.pdf", false, false);
+console.log("---cpdf_removeStructTree()");
+cpdf.removeStructTree(ua2);
+cpdf.toFile(ua2, "testoutputs/20removestructtree.pdf", false, false);
+console.log("---cpdf_markAsArtifact()");
+cpdf.markAsArtifact(n20);
+cpdf.toFile(n20, "testoutputs/20markasartifact.pdf", false, false);
+cpdf.deletePdf(n20);
+cpdf.deletePdf(ua1);
+cpdf.deletePdf(ua2);
+
+/* CHAPTER 21. Redaction */
+console.log("***** CHAPTER 21. Redaction");
+var n21 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var n21one = "1";
+var n21two = "2";
+var n21all = "all";
+console.log("---cpdf_redactReset()");
+cpdf.redactReset();
+console.log("---cpdf_redactSetSpecs()");
+cpdf.redactSetSpecs("remove,touches", "remove", "remove", "chop", "remove");
+expected(() => cpdf.redactSetSpecs("bad", "leave", "leave", "leave", "leave"));
+console.log("---cpdf_redactSetLinkSpecs()");
+cpdf.redactSetLinkSpecs("remove,touches", "remove,touches", "leave");
+console.log("---cpdf_redactSetAppearance()");
+cpdf.redactSetAppearance(true, 1.0, 0.0, 0.0, false, 1.0, 1.0, false);
+console.log("---cpdf_redactSetInvert()");
+cpdf.redactSetInvert(false);
+console.log("---cpdf_redactShape()");
+cpdf.redactShape(n21, n21one, "50 400 500 200");
+cpdf.toFile(n21, "testoutputs/21redactshape.pdf", false, false);
+console.log("---cpdf_redactPages()");
+cpdf.redactPages(n21, n21two);
+cpdf.toFile(n21, "testoutputs/21redactpages.pdf", false, false);
+console.log("---cpdf_redactSetApplyAppearance()");
+cpdf.redactSetApplyAppearance(true);
+console.log("---cpdf_redactApply()");
+var n21b = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.addRedactionAnnotation(n21b, n21one, 100.0, 100.0, 400.0, 300.0, "REDACTED", "Helvetica", 14.0);
+cpdf.redactApply(n21b, n21one);
+console.log("annotations on page 1 after apply = %i", cpdf.numAnnots(n21b, 1));
+cpdf.toFile(n21b, "testoutputs/21redactapply.pdf", false, false);
+console.log("---cpdf_redactApplyType()");
+cpdf.redactApplyType(n21b, n21all, "Link");
+cpdf.toFile(n21b, "testoutputs/21redactapplytype.pdf", false, false);
+console.log("---cpdf_redactSetSanitize()");
+cpdf.redactSetSanitize(true);
+var n21c = cpdf.fromFile("testinputs/has_attachments.pdf", "");
+cpdf.redactPages(n21c, n21one);
+cpdf.toFile(n21c, "testoutputs/21redactsanitize.pdf", false, false);
+cpdf.redactReset();
+console.log("---cpdf_showBoundingBoxes()");
+var n21d = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.showBoundingBoxes(n21d, n21one);
+cpdf.toFile(n21d, "testoutputs/21showboundingboxes.pdf", false, false);
+cpdf.deletePdf(n21);
+cpdf.deletePdf(n21b);
+cpdf.deletePdf(n21c);
+cpdf.deletePdf(n21d);

@@ -1,0 +1,19 @@
+{
+  "OCGs": {
+    "5": { "Name": "Renamed Layer", "Intent": [ "/View" ], "Usage": null }
+  },
+  "Default": {
+    "Name": null,
+    "Creator": null,
+    "BaseState": "/ON",
+    "ON": [],
+    "OFF": [],
+    "Intent": [ "/View" ],
+    "AS": [],
+    "Order": [],
+    "ListMode": "/AllPages",
+    "RBGroups": [],
+    "Locked": []
+  },
+  "Configs": []
+}

@@ -80,3 +80,15 @@ function camlpdf_caml_sha512(src)
 {
   return camlpdf_caml_hash('sha512', src);
 }
+
+//Cryptographically secure random bytes, for encryption keys, salts and
+//initialisation vectors. In node, from its crypto module; in the browser, from
+//crypto-browserify, which uses the browser's crypto.getRandomValues.
+//Provides: camlpdf_caml_random_bytes
+//Requires: caml_string_of_uint8_array
+//Requires: caml_invalid_argument
+function camlpdf_caml_random_bytes(n)
+{
+  if (n < 0) caml_invalid_argument("camlpdf_caml_random_bytes");
+  return caml_string_of_uint8_array(new Uint8Array(cpdf_crypto.randomBytes(n)));
+}

@@ -1,3 +1,7 @@
+Next version (unreleased) - API breaking changes
+
+o Brought up to date with cpdf and camlpdf, breaking the API.
+
 2.7 (August 2024)
 
 o Feature update to 2.7

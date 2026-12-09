@@ -1,7 +1,5 @@
 open Js_of_ocaml
 
-(* FIXME v2.7 check the checkerror stuff *)
-
 exception CPDFError of string
 
 (* Check and raise in case of an error. *)
@@ -22,25 +20,6 @@ let checkerror_bool x =
   ignore (checkerror x);
   Js.bool x
 
-(* Convert Cpdflib range to Javascript array of page numbers *)
-let array_of_range r =
-  let a = Array.make (Cpdf.lengthrange r) 0 in
-    for x = 0 to Cpdf.lengthrange r - 1 do
-      a.(x) <- Cpdf.readrange r x
-    done;
-    Js.array a
-
-(* Convert Javascript array of page numbers to Cpdflib range *)
-let range_of_array a =
-  let a = Js.to_array a in
-  let r = ref (Cpdf.blankrange ()) in
-    for x = 0 to Array.length a - 1 do
-      let rn = Cpdf.addtorange !r a.(x) in
-        Cpdf.deleterange !r;
-        r := rn
-    done;
-    !r
-
 (* Pdfio.rawbytes to JavaScript typed array *)
 let data_out x =
   Typed_array.from_genarray Typed_array.Int8_unsigned (Bigarray.genarray_of_array1 x)
@@ -48,6 +27,40 @@ let data_out x =
 (* Javascript typed array to Pdfio.rawbytes *)
 let data_in x =
   Bigarray.array1_of_genarray (Typed_array.to_genarray x)
+
+(* JavaScript array of strings to OCaml array of strings *)
+let strings_in a =
+  Array.map Js.to_string (Js.to_array a)
+
+(* JavaScript array of strings, possibly null or undefined, to an OCaml array
+   of n strings. Null or undefined gives n empty strings. *)
+let opt_strings_in n (a : Js.js_string Js.t Js.js_array Js.t Js.Opt.t Js.Optdef.t) =
+  match Js.Optdef.to_option a with
+  | None -> Array.make n ""
+  | Some a ->
+      match Js.Opt.to_option a with
+      | None -> Array.make n ""
+      | Some a -> strings_in a
+
+(* Use a start / get / end protocol to build a JavaScript array. *)
+let get_array start get finish =
+  let n = start () in
+  let a = Array.init (max 0 n) get in
+    finish ();
+    checkerror (Js.array a)
+
+let justification_of_int = function
+  | 1 -> Cpdfutil.CentreJustify
+  | 2 -> Cpdfutil.RightJustify
+  | _ -> Cpdfutil.LeftJustify
+
+(* A bookmark, as given to setBookmarks *)
+class type bookmark = object
+  method level : int Js.readonly_prop
+  method page : int Js.readonly_prop
+  method text : Js.js_string Js.t Js.readonly_prop
+  method open_ : bool Js.t Js.readonly_prop
+end
 
 let _ =
   Js.export_all
@@ -135,7 +148,13 @@ let _ =
        val lowercaseRoman = 2
        val uppercaseLetters = 3
        val lowercaseLetters = 4
-       (* CHAPTER 1. Basics *)
+       val noLabelPrefixOnly = 5
+       val pdfua1 = 0
+       val pdfua2 = 1
+
+       (* CHAPTER 0. Preliminaries *)
+       method version =
+         checkerror ((fun () -> Js.string Cpdf.version) ())
        method setFast =
          checkerror_unit (Cpdf.setFast ())
        method setSlow =
@@ -144,32 +163,24 @@ let _ =
          checkerror_unit (Cpdf.embedStd14 b)
        method embedStd14Dir d =
          checkerror_unit (Cpdf.embedStd14Dir (Js.to_string d))
-       method jsonUTF8 b =
-         checkerror_unit (Cpdf.jsonUTF8 b)
-       method version =
-         checkerror ((fun () -> Js.string Cpdf.version) ())
+       method setProcessStructTrees b =
+         checkerror_unit (Cpdf.setProcessStructTrees b)
        method onexit =
          checkerror_unit (Cpdf.onexit ())
-       method startEnumeratePDFs =
-         checkerror (Cpdf.startEnumeratePDFs ())
-       method enumeratePDFsKey a =
-         checkerror (Cpdf.enumeratePDFsKey a)
-       method enumeratePDFsInfo a =
-         checkerror (Js.string (Cpdf.enumeratePDFsInfo a))
-       method endEnumeratePDFs =
-         checkerror_unit (Cpdf.endEnumeratePDFs ())
+
+       (* CHAPTER 1. Basics *)
+       method fromFile filename userpw =
+         checkerror (Cpdf.fromFile (Js.to_string filename) (Js.to_string userpw))
+       method fromFileLazy filename userpw =
+         checkerror (Cpdf.fromFileLazy (Js.to_string filename) (Js.to_string userpw))
+       method fromMemory data userpw =
+         checkerror (Cpdf.fromMemory (data_in data) (Js.to_string userpw))
+       method fromMemoryLazy data userpw =
+         checkerror (Cpdf.fromMemoryLazy (data_in data) (Js.to_string userpw))
        method deletePdf pdf =
          checkerror_unit (Cpdf.deletePdf pdf)
-       method parsePagespec pdf pagespec =
-         let range = Cpdf.parsePagespec pdf (Js.to_string pagespec) in
-         let arr = array_of_range range in
-           Cpdf.deleterange range;
-           checkerror arr
-       method stringOfPagespec pdf r =
-         let range = range_of_array r in
-         let ret = Js.string (Cpdf.stringOfPagespec pdf range) in
-           Cpdf.deleterange range;
-           checkerror ret
+       method enumeratePDFs =
+         get_array Cpdf.startEnumeratePDFs Cpdf.enumeratePDFsKey Cpdf.endEnumeratePDFs
        method ptOfCm x =
          checkerror (Cpdf.ptOfCm x)
        method ptOfMm x =
@@ -182,89 +193,30 @@ let _ =
          checkerror (Cpdf.mmOfPt x)
        method inOfPt x =
          checkerror (Cpdf.inOfPt x)
-       method range f t =
-         let range = Cpdf.range f t in
-         let arr = array_of_range range in
-           Cpdf.deleterange range;
-           checkerror arr
-       method blankRange =
-         let range = Cpdf.blankrange () in
-         let arr = array_of_range range in
-           Cpdf.deleterange range;
-           checkerror arr
-       method rangeAdd r page =
-         let range = range_of_array r in
-         let added = Cpdf.addtorange range page in
-         let arr = array_of_range added in
-           Cpdf.deleterange range;
-           Cpdf.deleterange added;
-           checkerror arr
-       method even x =
-         let range = range_of_array x in
-         let even = Cpdf.even range in
-         let arr = array_of_range even in
-           Cpdf.deleterange range;
-           Cpdf.deleterange even;
-           checkerror arr
-       method odd x =
-         let range = range_of_array x in
-         let odd = Cpdf.odd range in
-         let arr = array_of_range odd in
-           Cpdf.deleterange range;
-           Cpdf.deleterange odd;
-           checkerror arr
-       method rangeUnion a b =
-         let range_a = range_of_array a in
-         let range_b = range_of_array b in
-         let union = Cpdf.union range_a range_b in
-         let arr = array_of_range union in
-           Cpdf.deleterange range_a;
-           Cpdf.deleterange range_b;
-           Cpdf.deleterange union;
-           arr
-       method rangeLength r =
-         let range = range_of_array r in
-         let ret = Cpdf.lengthrange range in
-           Cpdf.deleterange range;
-           checkerror ret
-       method rangeGet r n =
-         let range = range_of_array r in
-         let ret = Cpdf.readrange range n in
-           Cpdf.deleterange range;
-           checkerror ret
-       method difference a b =
-         let range_a = range_of_array a in
-         let range_b = range_of_array b in
-         let diff = Cpdf.difference range_a range_b in
-         let arr = array_of_range diff in
-           Cpdf.deleterange range_a;
-           Cpdf.deleterange range_b;
-           Cpdf.deleterange diff;
-           checkerror arr
-       method removeDuplicates x =
-         let range = range_of_array x in
-         let deduped = Cpdf.removeDuplicates range in
-         let arr = array_of_range deduped in
-           Cpdf.deleterange range;
-           Cpdf.deleterange deduped;
-           checkerror arr
-       method isInRange r page =
-         let range = range_of_array r in
-         let ret = Cpdf.isInRange range page in
-           Cpdf.deleterange range;
-           checkerror_bool ret
-       method fromFile filename userpw =
-         checkerror (Cpdf.fromFile (Js.to_string filename) (Js.to_string userpw))
-       method fromFileLazy filename userpw =
-         checkerror (Cpdf.fromFileLazy (Js.to_string filename) (Js.to_string userpw))
-       method fromMemory data userpw =
-         checkerror (Cpdf.fromMemory (data_in data) (Js.to_string userpw))
-       method fromMemoryLazy data userpw =
-         checkerror (Cpdf.fromMemoryLazy (data_in data) (Js.to_string userpw))
+       method parsePagespec pdf range =
+         checkerror (Js.array (Cpdf.parsePagespec pdf (Js.to_string range)))
+       method validatePagespec range =
+         checkerror_bool (Cpdf.validatePagespec (Js.to_string range))
+       method pages pdf =
+         checkerror (Cpdf.pages pdf)
+       method pagesFast password filename =
+         checkerror (Cpdf.pagesFast (Js.to_string password) (Js.to_string filename))
        method toFile pdf filename linearize make_id =
          checkerror_unit (Cpdf.toFile pdf (Js.to_string filename) linearize make_id)
        method toFileExt pdf filename linearize make_id preserve_objstm generate_objstm compress_objstm =
          checkerror_unit (Cpdf.toFileExt pdf (Js.to_string filename) linearize make_id preserve_objstm generate_objstm compress_objstm)
+       method toMemory pdf linearize make_id =
+         checkerror (data_out (Cpdf.toFileMemory pdf linearize make_id))
+       method toMemoryExt pdf linearize make_id preserve_objstm generate_objstm compress_objstm =
+         checkerror (data_out (Cpdf.toFileMemoryExt pdf linearize make_id preserve_objstm generate_objstm compress_objstm))
+       method pagesFastMemory password data =
+         checkerror (Cpdf.pagesFastMemory (Js.to_string password) (data_in data))
+       method isEncrypted pdf =
+         checkerror_bool (Cpdf.isEncrypted pdf)
+       method decryptPdf pdf userpw =
+         checkerror_unit (Cpdf.decryptPdf pdf (Js.to_string userpw))
+       method decryptPdfOwner pdf ownerpw =
+         checkerror_unit (Cpdf.decryptPdfOwner pdf (Js.to_string ownerpw))
        method toFileEncrypted pdf encryption_method permissions ownerpw userpw linearize makeid filename =
          checkerror_unit (Cpdf.toFileEncrypted
            pdf encryption_method (Js.to_array permissions) (Js.to_string ownerpw) (Js.to_string userpw)
@@ -276,35 +228,22 @@ let _ =
          checkerror_unit (Cpdf.toFileEncryptedExt
            pdf encryption_method (Js.to_array permissions) (Js.to_string ownerpw) (Js.to_string userpw)
            linearize makeid preserve_objstm generate_objstm compress_objstm (Js.to_string filename))
-       method toMemory pdf linearize make_id =
-         checkerror (data_out (Cpdf.toFileMemory pdf linearize make_id))
-       method toMemoryExt pdf linearize make_id preserve_objstm generate_objstm compress_objstm =
-         checkerror (data_out (Cpdf.toFileMemoryExt pdf linearize make_id preserve_objstm generate_objstm compress_objstm))
        method toMemoryEncrypted pdf encryption_method permissions ownerpw userpw linearize makeid =
          checkerror (data_out (Cpdf.toFileMemoryEncrypted pdf encryption_method (Js.to_array permissions) (Js.to_string ownerpw) (Js.to_string userpw) linearize makeid))
        method toMemoryEncryptedExt pdf encryption_method permissions ownerpw userpw linearize makeid preserve_objstm generate_objstm compress_objstm =
          checkerror (data_out (Cpdf.toFileMemoryEncryptedExt pdf encryption_method (Js.to_array permissions) (Js.to_string ownerpw) (Js.to_string userpw) linearize makeid preserve_objstm generate_objstm compress_objstm))
-       method pages pdf =
-         checkerror (Cpdf.pages pdf)
-       method pagesFast password filename =
-         checkerror (Cpdf.pagesFast (Js.to_string password) (Js.to_string filename))
-       method pagesFastMemory password data =
-         checkerror (Cpdf.pagesFastMemory (Js.to_string password) (data_in data))
-       method all pdf =
-         let range = Cpdf.all pdf in
-         let ret = array_of_range range in
-           Cpdf.deleterange range;
-           checkerror ret
-       method isEncrypted pdf =
-         checkerror_bool (Cpdf.isEncrypted pdf)
-       method decryptPdf pdf userpw =
-         checkerror_unit (Cpdf.decryptPdf pdf (Js.to_string userpw))
-       method decryptPdfOwner pdf ownerpw =
-         checkerror_unit (Cpdf.decryptPdfOwner pdf (Js.to_string ownerpw))
        method hasPermission pdf permission =
          checkerror_bool (Cpdf.hasPermission pdf permission)
        method encryptionKind pdf =
          checkerror (Cpdf.encryptionKind pdf)
+       method numberRevisions filename =
+         checkerror (Cpdf.numberRevisions (Js.to_string filename))
+       method fromFileRevision filename userpw revision =
+         checkerror (Cpdf.fromFileRevision (Js.to_string filename) (Js.to_string userpw) revision)
+       method setToolPath tool path =
+         checkerror_unit (Cpdf.setToolPath (Js.to_string tool) (Js.to_string path))
+       method loadFont a b =
+         checkerror_unit (Cpdf.loadFont (Js.to_string a) (Js.to_string b))
 
        (* CHAPTER 2. Merging and Splitting *)
        method mergeSimple pdfs =
@@ -312,152 +251,61 @@ let _ =
        method merge pdfs retain_numbering remove_duplicate_fonts =
          checkerror (Cpdf.merge (Js.to_array pdfs) retain_numbering remove_duplicate_fonts)
        method mergeSame pdfs retain_numbering remove_duplicate_fonts ranges =
-         let ranges = Array.map range_of_array (Js.to_array ranges) in
-         let ret = Cpdf.mergeSame (Js.to_array pdfs) retain_numbering remove_duplicate_fonts ranges in
-           Array.iter Cpdf.deleterange ranges;
-           checkerror ret
+         checkerror (Cpdf.mergeSame (Js.to_array pdfs) retain_numbering remove_duplicate_fonts (strings_in ranges))
        method selectPages pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.selectPages pdf range in
-           Cpdf.deleterange range;
-           checkerror ret
+         checkerror (Cpdf.selectPages pdf (Js.to_string range))
+       method splitOnBookmarks pdf level =
+         checkerror (Js.array (Cpdf.splitOnBookmarks pdf level))
 
        (* CHAPTER 3. Pages *)
        method scalePages pdf range sx sy =
-         let range = range_of_array range in
-         let ret = Cpdf.scalePages pdf range sx sy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method scaleToFit pdf range sx sy scale =
-         let range = range_of_array range in
-         let ret = Cpdf.scaleToFit pdf range sx sy scale in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method scaleToFitPaper pdf range papersize s =
-         let range = range_of_array range in
-         let ret = Cpdf.scaleToFitPaper pdf range papersize s in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.scalePages pdf (Js.to_string range) sx sy)
+       method scaleToFit pdf range w h scale rotate =
+         checkerror_unit (Cpdf.scaleToFit pdf (Js.to_string range) w h scale rotate)
+       method scaleToFitPaper pdf range papersize scale rotate =
+         checkerror_unit (Cpdf.scaleToFitPaper pdf (Js.to_string range) papersize scale rotate)
        method scaleContents pdf range anchor p1 p2 scale =
-         let range = range_of_array range in
-         let ret = Cpdf.scaleContents pdf range anchor p1 p2 scale in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.scaleContents pdf (Js.to_string range) anchor p1 p2 scale)
        method shiftContents pdf range dx dy =
-         let range = range_of_array range in
-         let ret = Cpdf.shiftContents pdf range dx dy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.shiftContents pdf (Js.to_string range) dx dy)
        method shiftBoxes pdf range dx dy =
-         let range = range_of_array range in
-         let ret = Cpdf.shiftBoxes pdf range dx dy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.shiftBoxes pdf (Js.to_string range) dx dy)
        method rotate pdf range rotation =
-         let range = range_of_array range in
-         let ret = Cpdf.rotate pdf range rotation in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.rotate pdf (Js.to_string range) rotation)
        method rotateBy pdf range rotation =
-         let range = range_of_array range in
-         let ret = Cpdf.rotateBy pdf range rotation in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.rotateBy pdf (Js.to_string range) rotation)
        method rotateContents pdf range angle =
-         let range = range_of_array range in
-         let ret = Cpdf.rotateContents pdf range angle in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.rotateContents pdf (Js.to_string range) angle)
        method upright pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.upright pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.upright pdf (Js.to_string range))
        method hFlip pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.hFlip pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.hFlip pdf (Js.to_string range))
        method vFlip pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.vFlip pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.vFlip pdf (Js.to_string range))
        method crop pdf range x y w h =
-         let range = range_of_array range in
-         let ret = Cpdf.crop pdf range x y w h in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method setMediabox pdf range minx maxx miny maxy =
-         let range = range_of_array range in
-         let ret = Cpdf.setMediabox pdf range minx maxx miny maxy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method setCropBox pdf range minx maxx miny maxy =
-         let range = range_of_array range in
-         let ret = Cpdf.setCropBox pdf range minx maxx miny maxy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method setTrimBox pdf range minx maxx miny maxy =
-         let range = range_of_array range in
-         let ret = Cpdf.setTrimBox pdf range minx maxx miny maxy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method setArtBox pdf range minx maxx miny maxy =
-         let range = range_of_array range in
-         let ret = Cpdf.setArtBox pdf range minx maxx miny maxy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method setBleedBox pdf range minx maxx miny maxy =
-         let range = range_of_array range in
-         let ret = Cpdf.setBleedBox pdf range minx maxx miny maxy in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method getMediaBox pdf pagenumber =
-         checkerror (Js.array (let (a, b, c, d) = Cpdf.getMediaBox pdf pagenumber in [|a; b; c; d|]))
-       method getCropBox pdf pagenumber =
-         checkerror (Js.array (let (a, b, c, d) = Cpdf.getCropBox pdf pagenumber in [|a; b; c; d|]))
-       method getArtBox pdf pagenumber =
-         checkerror (Js.array (let (a, b, c, d) = Cpdf.getArtBox pdf pagenumber in [|a; b; c; d|]))
-       method getBleedBox pdf pagenumber =
-         checkerror (Js.array (let (a, b, c, d) = Cpdf.getBleedBox pdf pagenumber in [|a; b; c; d|]))
-       method getTrimBox pdf pagenumber =
-         checkerror (Js.array (let (a, b, c, d) = Cpdf.getTrimBox pdf pagenumber in [|a; b; c; d|]))
+         checkerror_unit (Cpdf.crop pdf (Js.to_string range) x y w h)
        method removeCrop pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeCrop pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method removeArt pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeArt pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.removeCrop pdf (Js.to_string range))
        method removeTrim pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeTrim pdf range in 
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.removeTrim pdf (Js.to_string range))
+       method removeArt pdf range =
+         checkerror_unit (Cpdf.removeArt pdf (Js.to_string range))
        method removeBleed pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeBleed pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method hardBox pdf range boxname =
-         let range = range_of_array range in
-         let ret = Cpdf.hardBox pdf range (Js.to_string boxname) in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.removeBleed pdf (Js.to_string range))
        method trimMarks pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.trimMarks pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.trimMarks pdf (Js.to_string range))
        method showBoxes pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.showBoxes pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.showBoxes pdf (Js.to_string range))
+       method hardBox pdf range boxname =
+         checkerror_unit (Cpdf.hardBox pdf (Js.to_string range) (Js.to_string boxname))
+       method copyBox pdf range from_box to_box mediabox_if_missing =
+         checkerror_unit (Cpdf.copyBox pdf (Js.to_string range) (Js.to_string from_box) (Js.to_string to_box) mediabox_if_missing)
+       method centerToFit pdf range w h =
+         checkerror_unit (Cpdf.centerToFit pdf (Js.to_string range) w h)
+       method centerToFitPaper pdf range papersize =
+         checkerror_unit (Cpdf.centerToFitPaper pdf (Js.to_string range) papersize)
+       method stretch pdf range w h =
+         checkerror_unit (Cpdf.stretch pdf (Js.to_string range) w h)
 
        (* CHAPTER 4. Encryption and Decryption *)
 
@@ -470,153 +318,123 @@ let _ =
          checkerror_unit (Cpdf.squeezeInMemory pdf)
 
        (* CHAPTER 6. Bookmarks *)
-       method startGetBookmarkInfo pdf =
-         checkerror_unit (Cpdf.startGetBookmarkInfo pdf)
-       method endGetBookmarkInfo =
-         checkerror_unit (Cpdf.endGetBookmarkInfo ())
-       method numberBookmarks =
-         checkerror (Cpdf.numberBookmarks ())
-       method getBookmarkPage pdf n =
-         checkerror (Cpdf.getBookmarkPage pdf n)
-       method getBookmarkLevel n =
-         checkerror (Cpdf.getBookmarkLevel n)
-       method getBookmarkText n =
-         checkerror (Js.string (Cpdf.getBookmarkText n))
-       method getBookmarkOpenStatus n =
-         checkerror_bool (Cpdf.getBookmarkOpenStatus n)
-       method startSetBookmarkInfo n =
-         checkerror_unit (Cpdf.startSetBookmarkInfo n)
-       method endSetBookmarkInfo pdf =
-         checkerror_unit (Cpdf.endSetBookmarkInfo pdf)
-       method setBookmarkPage pdf n page =
-         checkerror_unit (Cpdf.setBookmarkPage pdf n page)
-       method setBookmarkLevel n level =
-         checkerror_unit (Cpdf.setBookmarkLevel n level)
-       method setBookmarkText n text =
-         checkerror_unit (Cpdf.setBookmarkText n (Js.to_string text))
-       method setBookmarkOpenStatus n status =
-         checkerror_unit (Cpdf.setBookmarkOpenStatus n status)
-       method getBookmarksJSON pdf =
-         checkerror (data_out (Cpdf.getBookmarksJSON pdf))
+       method getBookmarks pdf =
+         get_array
+           (fun () -> Cpdf.startGetBookmarkInfo pdf; Cpdf.numberBookmarks ())
+           (fun i ->
+              object%js
+                val level = Cpdf.getBookmarkLevel i
+                val page = Cpdf.getBookmarkPage pdf i
+                val text = Js.string (Cpdf.getBookmarkText i)
+                val open_ = Js.bool (Cpdf.getBookmarkOpenStatus i)
+              end)
+           Cpdf.endGetBookmarkInfo
+       method setBookmarks pdf (bookmarks : bookmark Js.t Js.js_array Js.t) =
+         let bookmarks = Js.to_array bookmarks in
+           Cpdf.startSetBookmarkInfo (Array.length bookmarks);
+           Array.iteri
+             (fun i b ->
+                Cpdf.setBookmarkLevel i b##.level;
+                Cpdf.setBookmarkPage pdf i b##.page;
+                Cpdf.setBookmarkOpenStatus i (Js.to_bool b##.open_);
+                Cpdf.setBookmarkText i (Js.to_string b##.text))
+             bookmarks;
+           checkerror_unit (Cpdf.endSetBookmarkInfo pdf)
+       method getBookmarksJSON pdf preserve_actions =
+         checkerror (data_out (Cpdf.getBookmarksJSON pdf preserve_actions))
        method setBookmarksJSON pdf data =
          checkerror_unit (Cpdf.setBookmarksJSON pdf (data_in data))
-       method tableOfContents pdf font fontsize title bookmark =
-         checkerror_unit (Cpdf.tableOfContents pdf (Js.to_string font) fontsize (Js.to_string title) bookmark)
+       method bookmarksOpenToLevel pdf level =
+         checkerror_unit (Cpdf.bookmarksOpenToLevel pdf level)
+       method tableOfContents pdf font fontsize title bookmark dotleader =
+         checkerror_unit (Cpdf.tableOfContents pdf (Js.to_string font) fontsize (Js.to_string title) bookmark dotleader)
 
        (* CHAPTER 7. Presentations *)
+       method presentation pdf range transition duration horizontal inward direction effect_duration =
+         checkerror_unit
+           (Cpdf.presentation pdf (Js.to_string range) (Js.to_string transition) duration
+              horizontal inward direction effect_duration)
 
        (* CHAPTER 8. Logos, Watermarks and Stamps *)
        method stampOn stamp_pdf pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.stampOn stamp_pdf pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.stampOn stamp_pdf pdf (Js.to_string range))
        method stampUnder stamp_pdf pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.stampUnder stamp_pdf pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method stampExtended pdf pdf2 range isover scale_stamp_to_fit anchor p1 p2 relative_to_cropbox =
-         let range = range_of_array range in
-         let ret = Cpdf.stampExtended pdf pdf2 range isover scale_stamp_to_fit p1 p2 anchor relative_to_cropbox in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method combinePages under over =
-         checkerror (Cpdf.combinePages under over)
+         checkerror_unit (Cpdf.stampUnder stamp_pdf pdf (Js.to_string range))
+       method stampExtended pdf pdf2 range isover scale_stamp_to_fit anchor p1 p2 relative_to_box =
+         checkerror_unit
+           (Cpdf.stampExtended pdf pdf2 (Js.to_string range) isover scale_stamp_to_fit
+              p1 p2 anchor (Js.to_string relative_to_box))
+       method combinePages under over scale_to_fit underneath =
+         checkerror (Cpdf.combinePages under over scale_to_fit underneath)
        method addText
-         metrics pdf range text anchor p1 p2 linespacing bates font fontsize r g b
-         underneath relative_to_cropbox outline opacity justification midline
-         topline filename linewidth embed_fonts
+         metrics pdf range text anchor p1 p2 linespacing bates bates_pad_to font
+         fontsize r g b underneath relative_to_box outline opacity justification
+         midline topline rotation url_border filename linewidth
        =
-         let range = range_of_array range in
-         let ret = 
-           Cpdf.addText metrics pdf range (Js.to_string text) anchor p1 p2
-            linespacing bates (Js.to_string font) fontsize r g b underneath relative_to_cropbox outline
-            opacity justification midline topline (Js.to_string filename) linewidth
-            embed_fonts (* position *)
-         in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit
+           (Cpdf.addText metrics pdf (Js.to_string range) (Js.to_string text) anchor p1 p2
+              linespacing bates bates_pad_to (Js.to_string font) fontsize r g b underneath
+              (Js.to_string relative_to_box) outline opacity (justification_of_int justification)
+              midline topline rotation url_border (Js.to_string filename) linewidth)
        method addTextSimple pdf range text anchor p1 p2 font fontsize =
-         let range = range_of_array range in
-         let ret =
-           Cpdf.addText false pdf range (Js.to_string text) anchor p1 p2 1.0 0 (Js.to_string font) fontsize 0. 0. 0. false false false 1.0 Cpdfutil.LeftJustify false false "" 0.0 false
-         in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit
+           (Cpdf.addText false pdf (Js.to_string range) (Js.to_string text) anchor p1 p2
+              1.0 0 0 (Js.to_string font) fontsize 0. 0. 0. false "/MediaBox" false 1.0
+              Cpdfutil.LeftJustify false false 0 false "" 0.0)
+       method addRectangle pdf range w h anchor p1 p2 r g b outline linewidth opacity relative_to_box underneath =
+         checkerror_unit
+           (Cpdf.addRectangle pdf (Js.to_string range) w h anchor p1 p2 r g b outline
+              linewidth opacity (Js.to_string relative_to_box) underneath)
        method removeText pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeText pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method addContent content before pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.addContent (Js.to_string content) before pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method stampAsXObject pdf range stamp_pdf =
-         let range = range_of_array range in
-         let ret = Js.string (Cpdf.stampAsXObject pdf range stamp_pdf) in
-           Cpdf.deleterange range;
-           checkerror ret
+         checkerror_unit (Cpdf.removeText pdf (Js.to_string range))
        method textWidth font text =
          checkerror (Cpdf.textWidth (Js.to_string font) (Js.to_string text))
+       method addContent content before pdf range =
+         checkerror_unit (Cpdf.addContent (Js.to_string content) before pdf (Js.to_string range))
+       method stampAsXObject pdf range stamp_pdf =
+         checkerror (Js.string (Cpdf.stampAsXObject pdf (Js.to_string range) stamp_pdf))
 
        (* CHAPTER 9. Multipage facilities *)
-       method twoUp pdf =
-         checkerror_unit (Cpdf.twoUp pdf)
-       method twoUpStack pdf =
-         checkerror_unit (Cpdf.twoUpStack pdf)
-       method impose pdf x y fit columns rtl btt center margin spacing linewidth =
-         checkerror_unit (Cpdf.impose pdf x y fit columns rtl btt center margin spacing linewidth)
-       method chop pdf range x y columns rtl btt =
-         let range = range_of_array range in
-         let ret = Cpdf.chop pdf range x y columns rtl btt in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method chopH pdf range columns y =
-         let range = range_of_array range in
-         let ret = Cpdf.chopH pdf range columns y in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method chopV pdf range columns x =
-         let range = range_of_array range in
-         let ret = Cpdf.chopV pdf range columns x in
-           Cpdf.deleterange range;
-           checkerror_unit ret
        method padBefore pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.padBefore pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.padBefore pdf (Js.to_string range))
        method padAfter pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.padAfter pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.padAfter pdf (Js.to_string range))
        method padEvery pdf n =
          checkerror_unit (Cpdf.padEvery pdf n)
        method padMultiple pdf n =
          checkerror_unit (Cpdf.padMultiple pdf n)
        method padMultipleBefore pdf n =
          checkerror_unit (Cpdf.padMultipleBefore pdf n)
+       method impose pdf x y fit columns rtl btt center margin spacing linewidth =
+         checkerror_unit (Cpdf.impose pdf x y fit columns rtl btt center margin spacing linewidth)
+       method chop pdf range x y columns rtl btt =
+         checkerror_unit (Cpdf.chop pdf (Js.to_string range) x y columns rtl btt)
+       method chopH pdf range columns y =
+         checkerror_unit (Cpdf.chopH pdf (Js.to_string range) columns y)
+       method chopV pdf range columns x =
+         checkerror_unit (Cpdf.chopV pdf (Js.to_string range) columns x)
+       method twoUp pdf =
+         checkerror_unit (Cpdf.twoUp pdf)
+       method twoUpStack pdf =
+         checkerror_unit (Cpdf.twoUpStack pdf)
 
        (* CHAPTER 10. Annotations *)
-       method annotationsJSON pdf =
-         checkerror (data_out (Cpdf.annotationsJSON pdf))
-       method removeAnnotations pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeAnnotations pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+       method annotationsJSON pdf range subtypes subtypes_no =
+         checkerror (data_out (Cpdf.annotationsJSON pdf (Js.to_string range) (Js.to_string subtypes) (Js.to_string subtypes_no)))
+       method removeAnnotations pdf range subtypes subtypes_no =
+         checkerror_unit (Cpdf.removeAnnotations pdf (Js.to_string range) (Js.to_string subtypes) (Js.to_string subtypes_no))
        method setAnnotationsJSON pdf data =
          checkerror_unit (Cpdf.setAnnotationsJSON pdf (data_in data))
+       method flattenAnnotations pdf range subtypes subtypes_no =
+         checkerror_unit (Cpdf.flattenAnnotations pdf (Js.to_string range) (Js.to_string subtypes) (Js.to_string subtypes_no))
+       method copyAnnotations pdf_from pdf_to range =
+         checkerror_unit (Cpdf.copyAnnotations pdf_from pdf_to (Js.to_string range))
+       method addRedactionAnnotation pdf range minx miny maxx maxy overlay_text font fontsize =
+         checkerror_unit
+           (Cpdf.addRedactionAnnotation pdf (Js.to_string range) minx miny maxx maxy
+              (Js.to_string overlay_text) (Js.to_string font) fontsize)
 
        (* CHAPTER 11. Document Information and Metadata *)
-       method getVersion pdf =
-         checkerror (Cpdf.getVersion pdf)
-       method getMajorVersion pdf =
-         checkerror (Cpdf.getMajorVersion pdf)
        method isLinearized filename =
          checkerror_bool (Cpdf.isLinearized (Js.to_string filename))
        method hasObjectStreams pdf =
@@ -626,13 +444,16 @@ let _ =
        method id2 pdf =
          checkerror (Js.string (Cpdf.id2 pdf))
        method hasAcroForm pdf =
-         checkerror (Cpdf.hasAcroForm pdf)
-       method startGetSubformats pdf =
-         checkerror (Cpdf.startGetSubformats pdf)
-       method getSubformat n =
-         checkerror (Js.string (Cpdf.getSubformat n))
-       method endGetSubformats =
-         checkerror_unit (Cpdf.endGetSubformats ())
+         checkerror_bool (Cpdf.hasAcroForm pdf)
+       method getSubformats pdf =
+         get_array
+           (fun () -> Cpdf.startGetSubformats pdf)
+           (fun i -> Js.string (Cpdf.getSubformat i))
+           Cpdf.endGetSubformats
+       method getVersion pdf =
+         checkerror (Cpdf.getVersion pdf)
+       method getMajorVersion pdf =
+         checkerror (Cpdf.getMajorVersion pdf)
        method getTitle pdf =
          checkerror (Js.string (Cpdf.getTitle pdf))
        method getAuthor pdf =
@@ -645,7 +466,7 @@ let _ =
          checkerror (Js.string (Cpdf.getCreator pdf))
        method getProducer pdf =
          checkerror (Js.string (Cpdf.getProducer pdf))
-       method getCreationDate pdf = 
+       method getCreationDate pdf =
          checkerror (Js.string (Cpdf.getCreationDate pdf))
        method getModificationDate pdf =
          checkerror (Js.string (Cpdf.getModificationDate pdf))
@@ -661,17 +482,10 @@ let _ =
          checkerror (Js.string (Cpdf.getCreatorXMP pdf))
        method getProducerXMP pdf =
          checkerror (Js.string (Cpdf.getProducerXMP pdf))
-       method getCreationDateXMP pdf = 
+       method getCreationDateXMP pdf =
          checkerror (Js.string (Cpdf.getCreationDateXMP pdf))
        method getModificationDateXMP pdf =
          checkerror (Js.string (Cpdf.getModificationDateXMP pdf))
-       method pageInfoJSON pdf =
-         checkerror (data_out (Cpdf.pageInfoJSON pdf))
-       method getDateComponents s =
-         let t = Cpdf.getDateComponents (Js.to_string s) in
-         checkerror (Js.array [|t.year; t.month; t.day; t.hour; t.minute; t.second; t.hour_offset; t.minute_offset|])
-       method dateStringOfComponents y m d h min sec hour_offset minute_offset =
-         checkerror (Js.string (Cpdf.dateStringOfComponents y m d h min sec hour_offset minute_offset))
        method setTitle pdf s =
          checkerror_unit (Cpdf.setTitle pdf (Js.to_string s))
        method setAuthor pdf s =
@@ -684,7 +498,7 @@ let _ =
          checkerror_unit (Cpdf.setCreator pdf (Js.to_string s))
        method setProducer pdf s =
          checkerror_unit (Cpdf.setProducer pdf (Js.to_string s))
-       method setCreationDate pdf s = 
+       method setCreationDate pdf s =
          checkerror_unit (Cpdf.setCreationDate pdf (Js.to_string s))
        method setModificationDate pdf s =
          checkerror_unit (Cpdf.setModificationDate pdf (Js.to_string s))
@@ -704,6 +518,39 @@ let _ =
          checkerror_unit (Cpdf.setCreationDateXMP pdf (Js.to_string s))
        method setModificationDateXMP pdf s =
          checkerror_unit (Cpdf.setModificationDateXMP pdf (Js.to_string s))
+       method getDateComponents s =
+         let t = Cpdf.getDateComponents (Js.to_string s) in
+           checkerror (Js.array [|t.year; t.month; t.day; t.hour; t.minute; t.second; t.hour_offset; t.minute_offset|])
+       method dateStringOfComponents y m d h min sec hour_offset minute_offset =
+         checkerror (Js.string (Cpdf.dateStringOfComponents y m d h min sec hour_offset minute_offset))
+       method getPageRotation pdf page =
+         checkerror (Cpdf.getPageRotation pdf page)
+       method numAnnots pdf page =
+         checkerror (Cpdf.numAnnots pdf page)
+       method hasBox pdf page box =
+         checkerror_bool (Cpdf.hasBox pdf page (Js.to_string box))
+       method getMediaBox pdf pagenumber =
+         checkerror (Js.array (let (a, b, c, d) = Cpdf.getMediaBox pdf pagenumber in [|a; b; c; d|]))
+       method getCropBox pdf pagenumber =
+         checkerror (Js.array (let (a, b, c, d) = Cpdf.getCropBox pdf pagenumber in [|a; b; c; d|]))
+       method getTrimBox pdf pagenumber =
+         checkerror (Js.array (let (a, b, c, d) = Cpdf.getTrimBox pdf pagenumber in [|a; b; c; d|]))
+       method getArtBox pdf pagenumber =
+         checkerror (Js.array (let (a, b, c, d) = Cpdf.getArtBox pdf pagenumber in [|a; b; c; d|]))
+       method getBleedBox pdf pagenumber =
+         checkerror (Js.array (let (a, b, c, d) = Cpdf.getBleedBox pdf pagenumber in [|a; b; c; d|]))
+       method setMediabox pdf range minx maxx miny maxy =
+         checkerror_unit (Cpdf.setMediabox pdf (Js.to_string range) minx maxx miny maxy)
+       method setCropBox pdf range minx maxx miny maxy =
+         checkerror_unit (Cpdf.setCropBox pdf (Js.to_string range) minx maxx miny maxy)
+       method setTrimBox pdf range minx maxx miny maxy =
+         checkerror_unit (Cpdf.setTrimBox pdf (Js.to_string range) minx maxx miny maxy)
+       method setArtBox pdf range minx maxx miny maxy =
+         checkerror_unit (Cpdf.setArtBox pdf (Js.to_string range) minx maxx miny maxy)
+       method setBleedBox pdf range minx maxx miny maxy =
+         checkerror_unit (Cpdf.setBleedBox pdf (Js.to_string range) minx maxx miny maxy)
+       method pageInfoJSON pdf =
+         checkerror (data_out (Cpdf.pageInfoJSON pdf))
        method markTrapped pdf =
          checkerror_unit (Cpdf.markTrapped pdf)
        method markUntrapped pdf =
@@ -712,52 +559,46 @@ let _ =
          checkerror_unit (Cpdf.markTrappedXMP pdf)
        method markUntrappedXMP pdf =
          checkerror_unit (Cpdf.markUntrappedXMP pdf)
-       method hasBox pdf page box =
-         checkerror_bool (Cpdf.hasBox pdf page (Js.to_string box))
-       method numAnnots pdf page =
-         checkerror (Cpdf.numAnnots pdf page)
-       method getPageRotation pdf page =
-         checkerror (Cpdf.getPageRotation pdf page)
        method setPageLayout pdf layout =
          checkerror_unit (Cpdf.setPageLayout pdf layout)
        method getPageLayout pdf =
          checkerror (Cpdf.getPageLayout pdf)
-       method getPageMode pdf =
-         checkerror (Cpdf.getPageMode pdf)
-       method getHideToolbar pdf =
-         checkerror (Cpdf.getHideToolbar pdf)
-       method getHideMenubar pdf =
-         checkerror (Cpdf.getHideMenubar pdf)
-       method getHideWindowUi pdf =
-         checkerror (Cpdf.getHideWindowUi pdf)
-       method getFitWindow pdf =
-         checkerror (Cpdf.getFitWindow pdf)
-       method getCenterWindow pdf =
-         checkerror (Cpdf.getCenterWindow pdf)
-       method getDisplayDocTitle pdf =
-         checkerror (Cpdf.getDisplayDocTitle pdf)
-       method nonFullPageScreenMode pdf mode =
-         checkerror (Cpdf.nonFullScreenPageMode pdf mode)
-       method getNonFullScreenPageMode pdf =
-         checkerror (Cpdf.getNonFullScreenPageMode pdf)
-       method openAtPageCustom pdf s =
-         checkerror (Cpdf.openAtPageCustom pdf (Js.to_string s))
        method setPageMode pdf mode =
          checkerror_unit (Cpdf.setPageMode pdf mode)
+       method getPageMode pdf =
+         checkerror (Cpdf.getPageMode pdf)
        method hideToolbar pdf flag =
          checkerror_unit (Cpdf.hideToolbar pdf flag)
+       method getHideToolbar pdf =
+         checkerror_bool (Cpdf.getHideToolbar pdf)
        method hideMenubar pdf flag =
          checkerror_unit (Cpdf.hideMenubar pdf flag)
+       method getHideMenubar pdf =
+         checkerror_bool (Cpdf.getHideMenubar pdf)
        method hideWindowUi pdf flag =
          checkerror_unit (Cpdf.hideWindowUi pdf flag)
+       method getHideWindowUi pdf =
+         checkerror_bool (Cpdf.getHideWindowUi pdf)
        method fitWindow pdf flag =
          checkerror_unit (Cpdf.fitWindow pdf flag)
+       method getFitWindow pdf =
+         checkerror_bool (Cpdf.getFitWindow pdf)
        method centerWindow pdf flag =
          checkerror_unit (Cpdf.centerWindow pdf flag)
+       method getCenterWindow pdf =
+         checkerror_bool (Cpdf.getCenterWindow pdf)
        method displayDocTitle pdf flag =
          checkerror_unit (Cpdf.displayDocTitle pdf flag)
+       method getDisplayDocTitle pdf =
+         checkerror_bool (Cpdf.getDisplayDocTitle pdf)
+       method nonFullScreenPageMode pdf mode =
+         checkerror_unit (Cpdf.nonFullScreenPageMode pdf mode)
+       method getNonFullScreenPageMode pdf =
+         checkerror (Cpdf.getNonFullScreenPageMode pdf)
        method openAtPage pdf fit pagenumber =
          checkerror_unit (Cpdf.openAtPage pdf fit pagenumber)
+       method openAtPageCustom pdf s =
+         checkerror_unit (Cpdf.openAtPageCustom pdf (Js.to_string s))
        method setMetadataFromFile pdf filename =
          checkerror_unit (Cpdf.setMetadataFromFile pdf (Js.to_string filename))
        method setMetadataFromByteArray pdf data =
@@ -771,28 +612,36 @@ let _ =
        method setMetadataDate pdf date =
          checkerror_unit (Cpdf.setMetadataDate pdf (Js.to_string date))
        method addPageLabels pdf style prefix offset range progress =
-         let range = range_of_array range in
-         let ret = Cpdf.addPageLabels pdf style (Js.to_string prefix) offset range progress in
-           Cpdf.deleterange range;
-           checkerror_unit ret
-       method removePageLabels pdf = 
+         checkerror_unit (Cpdf.addPageLabels pdf style (Js.to_string prefix) offset (Js.to_string range) progress)
+       method removePageLabels pdf =
          checkerror_unit (Cpdf.removePageLabels pdf)
-       method startGetPageLabels pdf =
-         checkerror (Cpdf.startGetPageLabels pdf)
-       method getPageLabelStyle n =
-         checkerror (Cpdf.getPageLabelStyle n)
-       method getPageLabelPrefix n =
-         checkerror (Js.string (Cpdf.getPageLabelPrefix n))
-       method getPageLabelOffset n =
-         checkerror (Cpdf.getPageLabelOffset n)
-       method getPageLabelRange n =
-         checkerror (Cpdf.getPageLabelRange n)
-       method endGetPageLabels =
-         checkerror_unit (Cpdf.endGetPageLabels ())
        method getPageLabelStringForPage pdf pagenumber =
          checkerror (Js.string (Cpdf.getPageLabelStringForPage pdf pagenumber))
+       method getPageLabels pdf =
+         (* NB getPageLabelOffset gives the start page, and getPageLabelRange
+            the start value. *)
+         get_array
+           (fun () -> Cpdf.startGetPageLabels pdf)
+           (fun i ->
+              object%js
+                val style = Cpdf.getPageLabelStyle i
+                val prefix = Js.string (Cpdf.getPageLabelPrefix i)
+                val startpage = Cpdf.getPageLabelOffset i
+                val startvalue = Cpdf.getPageLabelRange i
+              end)
+           Cpdf.endGetPageLabels
        method compositionJSON filesize pdf =
          checkerror (data_out (Cpdf.compositionJSON filesize pdf))
+       method setLanguage pdf language =
+         checkerror_unit (Cpdf.setLanguage pdf (Js.to_string language))
+       method getLanguage pdf =
+         checkerror (Js.string (Cpdf.getLanguage pdf))
+       method removeAllMetadata pdf =
+         checkerror_unit (Cpdf.removeAllMetadata pdf)
+       method addPageLabelsJSON pdf data =
+         checkerror_unit (Cpdf.addPageLabelsJSON pdf (data_in data))
+       method signatureInfoJSON pdf =
+         checkerror (data_out (Cpdf.signatureInfoJSON pdf))
 
        (* CHAPTER 12. File Attachments *)
        method attachFile filename pdf =
@@ -805,91 +654,132 @@ let _ =
          checkerror_unit (Cpdf.attachFileToPageFromMemory (data_in data) (Js.to_string filename) pdf pagenumber)
        method removeAttachedFiles pdf =
          checkerror_unit (Cpdf.removeAttachedFiles pdf)
-       method startGetAttachments pdf =
-         checkerror_unit (Cpdf.startGetAttachments pdf)
-       method endGetAttachments =
-         checkerror_unit (Cpdf.endGetAttachments ())
-       method numberGetAttachments =
-         checkerror (Cpdf.numberGetAttachments ())
-       method getAttachmentName n =
-         checkerror (Cpdf.getAttachmentName n)
-       method getAttachmentPage n =
-         checkerror (Cpdf.getAttachmentPage n)
-       method getAttachmentData n =
-         checkerror (data_out (Cpdf.getAttachmentData n))
+       method getAttachments pdf =
+         get_array
+           (fun () -> Cpdf.startGetAttachments pdf; Cpdf.numberGetAttachments ())
+           (fun i ->
+              object%js
+                val name = Js.string (Cpdf.getAttachmentName i)
+                val page = Cpdf.getAttachmentPage i
+                val description = Js.string (Cpdf.getAttachmentDescription i)
+                val relationship = Js.string (Cpdf.getAttachmentRelationship i)
+                val data = data_out (Cpdf.getAttachmentData i)
+              end)
+           Cpdf.endGetAttachments
+       method attachFileExtended filename pdf pagenumber relationship description =
+         checkerror_unit
+           (Cpdf.attachFileExtended (Js.to_string filename) pdf pagenumber
+              (Js.to_string relationship) (Js.to_string description))
+       method attachmentsJSON pdf include_data =
+         checkerror (data_out (Cpdf.attachmentsJSON pdf include_data))
+       method addAttachmentsJSON pdf data =
+         checkerror_unit (Cpdf.addAttachmentsJSON pdf (data_in data))
 
        (* CHAPTER 13. Images *)
-       method startGetImages pdf =
-         checkerror (Cpdf.startGetImages pdf)
-       method getImageObjNum n =
-         checkerror (Cpdf.getImageObjNum n)
-       method getImagePages n =
-         checkerror (Js.string (Cpdf.getImagePages n))
-       method getImageName n =
-         checkerror (Js.string (Cpdf.getImageName n))
-       method getImageWidth n =
-         checkerror (Cpdf.getImageWidth n)
-       method getImageHeight n =
-         checkerror (Cpdf.getImageHeight n)
-       method getImageSize n =
-         checkerror (Cpdf.getImageSize n)
-       method getImageBPC n =
-         checkerror (Cpdf.getImageBPC n)
-       method getImageColSpace n =
-         checkerror (Js.string (Cpdf.getImageColSpace n))
-       method getImageFilter n =
-         checkerror (Js.string (Cpdf.getImageFilter n))
-       method endGetImages =
-         checkerror (Cpdf.endGetImages ())
-       method startGetImageResolution pdf min_required_resolution =
-         checkerror (Cpdf.startGetImageResolution pdf min_required_resolution)
-       method getImageResolutionPageNumber n =
-         checkerror (Cpdf.getImageResolutionPageNumber n)
-       method getImageResolutionImageName n =
-         checkerror (Js.string (Cpdf.getImageResolutionImageName n))
-       method getImageResolutionXPixels n =
-         checkerror (Cpdf.getImageResolutionXPixels n)
-       method getImageResolutionYPixels n =
-         checkerror (Cpdf.getImageResolutionYPixels n)
-       method getImageResolutionXRes n =
-         checkerror (Cpdf.getImageResolutionXRes n)
-       method getImageResolutionYRes n =
-         checkerror (Cpdf.getImageResolutionYRes n)
-       method getImageResolutionObjNum n =
-         checkerror (Cpdf.getImageResolutionObjNum n)
-       method endGetImageResolution =
-         checkerror_unit (Cpdf.endGetImageResolution ())
-       method imagesJSON pdf =
-         checkerror (data_out (Cpdf.imagesJSON pdf))
-       method imageResolutionJSON pdf res =
-         checkerror (data_out (Cpdf.imageResolutionJSON pdf res))
+       method getImages pdf inline =
+         get_array
+           (fun () -> Cpdf.startGetImages pdf inline)
+           (fun i ->
+              object%js
+                val objnum = Cpdf.getImageObjNum i
+                val pages = Js.string (Cpdf.getImagePages i)
+                val name = Js.string (Cpdf.getImageName i)
+                val width = Cpdf.getImageWidth i
+                val height = Cpdf.getImageHeight i
+                val size = Cpdf.getImageSize i
+                val bpc = Cpdf.getImageBPC i
+                val colspace = Js.string (Cpdf.getImageColSpace i)
+                val filter = Js.string (Cpdf.getImageFilter i)
+              end)
+           Cpdf.endGetImages
+       method getImageResolution pdf min_required_resolution inline =
+         get_array
+           (fun () -> Cpdf.startGetImageResolution pdf min_required_resolution inline)
+           (fun i ->
+              object%js
+                val page = Cpdf.getImageResolutionPageNumber i
+                val name = Js.string (Cpdf.getImageResolutionImageName i)
+                val xpixels = Cpdf.getImageResolutionXPixels i
+                val ypixels = Cpdf.getImageResolutionYPixels i
+                val xres = Cpdf.getImageResolutionXRes i
+                val yres = Cpdf.getImageResolutionYRes i
+                val objnum = Cpdf.getImageResolutionObjNum i
+              end)
+           Cpdf.endGetImageResolution
+       method imageResolutionJSON pdf min_required_resolution inline =
+         checkerror (data_out (Cpdf.imageResolutionJSON pdf min_required_resolution inline))
+       method imagesJSON pdf inline =
+         checkerror (data_out (Cpdf.imagesJSON pdf inline))
+       method extractImages pdf range output_spec merge_masks inline =
+         checkerror_unit (Cpdf.extractImages pdf (Js.to_string range) (Js.to_string output_spec) merge_masks inline)
+       method extractSingleImage pdf objnum filename merge_masks =
+         checkerror_unit (Cpdf.extractSingleImage pdf objnum (Js.to_string filename) merge_masks)
+       method processImages
+         pdf range jpeg_quality jpeg_quality_lossless jpeg2000_quality_lossless
+         onebppmethod dpi_threshold resample_factor jpeg_to_jpeg_scale
+         jpeg_to_jpeg_dpi force
+       =
+         checkerror_unit
+           (Cpdf.processImages pdf (Js.to_string range) jpeg_quality jpeg_quality_lossless
+              jpeg2000_quality_lossless (Js.to_string onebppmethod) dpi_threshold
+              resample_factor jpeg_to_jpeg_scale jpeg_to_jpeg_dpi force)
+       method rasterize pdf range device resolution =
+         checkerror_unit (Cpdf.rasterize pdf (Js.to_string range) (Js.to_string device) resolution)
+       method outputImages pdf range output_spec device resolution =
+         checkerror_unit
+           (Cpdf.outputImages pdf (Js.to_string range) (Js.to_string output_spec)
+              (Js.to_string device) resolution)
 
        (* CHAPTER 14. Fonts *)
-       method numberFonts =
-         checkerror (Cpdf.numberFonts ()) (*FIXME?*)
-       method getFontPage n =
-         checkerror (Cpdf.getFontPage n)
-       method getFontName n =
-         checkerror (Js.string (Cpdf.getFontName n))
-       method getFontType n =
-         checkerror (Js.string (Cpdf.getFontType n))
-       method getFontEncoding n =
-         checkerror (Js.string (Cpdf.getFontEncoding n))
-       method startGetFontInfo pdf = 
-         checkerror_unit (Cpdf.startGetFontInfo pdf)
-       method endGetFontInfo =
-         checkerror_unit (Cpdf.endGetFontInfo ())
+       method getFonts pdf =
+         get_array
+           (fun () -> Cpdf.startGetFontInfo pdf; Cpdf.numberFonts ())
+           (fun i ->
+              object%js
+                val page = Cpdf.getFontPage i
+                val name = Js.string (Cpdf.getFontName i)
+                val type_ = Js.string (Cpdf.getFontType i)
+                val encoding = Js.string (Cpdf.getFontEncoding i)
+              end)
+           Cpdf.endGetFontInfo
        method fontsJSON pdf =
          checkerror (data_out (Cpdf.fontsJSON pdf))
-       method copyFont docfrom docto range pagenumber fontname =
-         let range = range_of_array range in
-         let ret = checkerror (Cpdf.copyFont docfrom docto range pagenumber (Js.to_string fontname)) in
-           Cpdf.deleterange range;
-           checkerror_unit ret
        method removeFonts pdf =
          checkerror_unit (Cpdf.removeFonts pdf)
+       method copyFont docfrom docto range pagenumber fontname =
+         checkerror_unit (Cpdf.copyFont docfrom docto (Js.to_string range) pagenumber (Js.to_string fontname))
+       method getMissingFonts pdf range =
+         get_array
+           (fun () -> Cpdf.startGetMissingFonts pdf (Js.to_string range))
+           (fun i ->
+              object%js
+                val page = Cpdf.getMissingFontPage i
+                val name = Js.string (Cpdf.getMissingFontName i)
+                val type_ = Js.string (Cpdf.getMissingFontType i)
+                val basefont = Js.string (Cpdf.getMissingFontBaseFont i)
+                val encoding = Js.string (Cpdf.getMissingFontEncoding i)
+              end)
+           Cpdf.endGetMissingFonts
+       method embedMissingFonts infile outfile =
+         checkerror_unit (Cpdf.embedMissingFonts (Js.to_string infile) (Js.to_string outfile))
+       method extractFontFile pdf pagenumber fontname =
+         checkerror (data_out (Cpdf.extractFontFile pdf pagenumber (Js.to_string fontname)))
+       method getFontTable pdf pagenumber fontname =
+         get_array
+           (fun () -> Cpdf.startGetFontTable pdf pagenumber (Js.to_string fontname))
+           (fun i ->
+              object%js
+                val code = Cpdf.getFontTableCode i
+                val unicode = Js.string (Cpdf.getFontTableUnicode i)
+                val utf8 = Js.string (Cpdf.getFontTableUTF8 i)
+                val unicodename = Js.string (Cpdf.getFontTableUnicodeName i)
+                val glyphname = Js.string (Cpdf.getFontTableGlyphName i)
+              end)
+           Cpdf.endGetFontTable
 
        (* CHAPTER 15. PDF and JSON *)
+       method jsonUTF8 b =
+         checkerror_unit (Cpdf.jsonUTF8 b)
        method outputJSON filename parse_content no_stream_data decompress_streams pdf =
          checkerror_unit (Cpdf.outputJSON (Js.to_string filename) parse_content no_stream_data decompress_streams pdf)
        method outputJSONMemory parse_content no_stream_data decompress_streams pdf =
@@ -898,34 +788,39 @@ let _ =
          checkerror (Cpdf.fromJSON (Js.to_string filename))
        method fromJSONMemory data =
          checkerror (Cpdf.fromJSONMemory (data_in data))
+       method pageContentJSON pdf range =
+         checkerror (data_out (Cpdf.pageContentJSON pdf (Js.to_string range)))
 
        (* CHAPTER 16. Optional Content Groups *)
-       method startGetOCGList pdf =
-         checkerror (Cpdf.startGetOCGList pdf)
-       method ocgListEntry n =
-         checkerror (Js.string (Cpdf.ocgListEntry n))
-       method endGetOCGList =
-         checkerror_unit (Cpdf.endGetOCGList ())
-       method ocgCoalesce pdf =
-         checkerror_unit (Cpdf.ocgCoalesce pdf)
+       method getOCGList pdf =
+         get_array
+           (fun () -> Cpdf.startGetOCGList pdf)
+           (fun i -> Js.string (Cpdf.ocgListEntry i))
+           Cpdf.endGetOCGList
        method ocgRename pdf name_from name_to =
          checkerror_unit (Cpdf.ocgRename pdf (Js.to_string name_from) (Js.to_string name_to))
        method ocgOrderAll pdf =
          checkerror_unit (Cpdf.ocgOrderAll pdf)
+       method ocgRemove pdf =
+         checkerror_unit (Cpdf.ocgRemove pdf)
+       method ocgReplace pdf filename =
+         checkerror_unit (Cpdf.ocgReplace pdf (Js.to_string filename))
+       method ocgCoalesce pdf =
+         checkerror_unit (Cpdf.ocgCoalesce pdf)
 
        (* CHAPTER 17. Creating New PDFs *)
        method blankDocument w h pages =
          checkerror (Cpdf.blankDocument w h pages)
        method blankDocumentPaper papersize pages =
          checkerror (Cpdf.blankDocumentPaper papersize pages)
-       method textToPDF w h font fontsize filename =
-         checkerror (Cpdf.textToPDF w h (Js.to_string font) fontsize (Js.to_string filename))
-       method textToPDFPaper papersize font fontsize filename =
-         checkerror (Cpdf.textToPDFPaper papersize (Js.to_string font) fontsize (Js.to_string filename))
-       method textToPDFMemory w h font fontsize data =
-         checkerror (Cpdf.textToPDFMemory w h (Js.to_string font) fontsize (data_in data))
-       method textToPDFPaperMemory papersize font fontsize data =
-         checkerror (Cpdf.textToPDFPaperMemory papersize (Js.to_string font) fontsize (data_in data))
+       method textToPDF w h font fontsize r g b margin filename =
+         checkerror (Cpdf.textToPDF w h (Js.to_string font) fontsize r g b margin (Js.to_string filename))
+       method textToPDFMemory w h font fontsize r g b margin data =
+         checkerror (Cpdf.textToPDFMemory w h (Js.to_string font) fontsize r g b margin (data_in data))
+       method textToPDFPaper papersize font fontsize r g b margin filename =
+         checkerror (Cpdf.textToPDFPaper papersize (Js.to_string font) fontsize r g b margin (Js.to_string filename))
+       method textToPDFPaperMemory papersize font fontsize r g b margin data =
+         checkerror (Cpdf.textToPDFPaperMemory papersize (Js.to_string font) fontsize r g b margin (data_in data))
        method fromPNG filename =
          checkerror (Cpdf.fromPNG (Js.to_string filename))
        method fromPNGMemory d =
@@ -934,28 +829,27 @@ let _ =
          checkerror (Cpdf.fromJPEG (Js.to_string filename))
        method fromJPEGMemory d =
          checkerror (Cpdf.fromJPEGMemory (data_in d))
+       method blankDocumentPDFUA subformat title papersize pages =
+         checkerror (Cpdf.blankDocumentPDFUA subformat (Js.to_string title) papersize pages)
+       method portfolio pdf filenames relationships descriptions =
+         let filenames = strings_in filenames in
+         let n = Array.length filenames in
+           checkerror_unit
+             (Cpdf.portfolio pdf filenames (opt_strings_in n relationships) (opt_strings_in n descriptions))
 
        (* CHAPTER 18. Drawing on PDFs *)
        method drawBegin =
          checkerror_unit (Cpdf.drawBegin ())
        method drawEnd pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.drawEnd pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.drawEnd pdf (Js.to_string range))
        method drawEndExtended pdf range underneath bates filename =
-         let range = range_of_array range in
-         let ret = Cpdf.drawEndExtended pdf range underneath bates (Js.to_string filename) in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.drawEndExtended pdf (Js.to_string range) underneath bates (Js.to_string filename))
+       method drawRect a b c d =
+         checkerror_unit (Cpdf.drawRect a b c d)
        method drawTo a b =
          checkerror_unit (Cpdf.drawTo a b)
        method drawLine a b =
          checkerror_unit (Cpdf.drawLine a b)
-       method drawStroke =
-         checkerror_unit (Cpdf.drawStroke ())
-       method drawRect a b c d =
-         checkerror_unit (Cpdf.drawRect a b c d)
        method drawBez a b c d e f =
          checkerror_unit (Cpdf.drawBez a b c d e f)
        method drawBez23 a b c d =
@@ -964,18 +858,8 @@ let _ =
          checkerror_unit (Cpdf.drawBez13 a b c d)
        method drawCircle a b c =
          checkerror_unit (Cpdf.drawCircle a b c)
-       method drawStrokeColGrey a =
-         checkerror_unit (Cpdf.drawStrokeColGrey a)
-       method drawStrokeColRGB a b c =
-         checkerror_unit (Cpdf.drawStrokeColRGB a b c)
-       method drawStrokeColCYMK a b c d =
-         checkerror_unit (Cpdf.drawStrokeColCYMK a b c d)
-       method drawFillColGrey a =
-         checkerror_unit (Cpdf.drawFillColGrey a)
-       method drawFillColRGB a b c =
-         checkerror_unit (Cpdf.drawFillColRGB a b c)
-       method drawFillColCYMK a b c d =
-         checkerror_unit (Cpdf.drawFillColCYMK a b c d)
+       method drawStroke =
+         checkerror_unit (Cpdf.drawStroke ())
        method drawFill =
          checkerror_unit (Cpdf.drawFill ())
        method drawFillEo =
@@ -990,6 +874,18 @@ let _ =
          checkerror_unit (Cpdf.drawClip ())
        method drawClipEo =
          checkerror_unit (Cpdf.drawClipEo ())
+       method drawStrokeColGrey a =
+         checkerror_unit (Cpdf.drawStrokeColGrey a)
+       method drawStrokeColRGB a b c =
+         checkerror_unit (Cpdf.drawStrokeColRGB a b c)
+       method drawStrokeColCYMK a b c d =
+         checkerror_unit (Cpdf.drawStrokeColCYMK a b c d)
+       method drawFillColGrey a =
+         checkerror_unit (Cpdf.drawFillColGrey a)
+       method drawFillColRGB a b c =
+         checkerror_unit (Cpdf.drawFillColRGB a b c)
+       method drawFillColCYMK a b c d =
+         checkerror_unit (Cpdf.drawFillColCYMK a b c d)
        method drawThick a =
          checkerror_unit (Cpdf.drawThick a)
        method drawCap a =
@@ -1026,10 +922,10 @@ let _ =
          checkerror_unit (Cpdf.drawUse (Js.to_string a))
        method drawJPEG a b =
          checkerror_unit (Cpdf.drawJPEG (Js.to_string a) (Js.to_string b))
-       method drawPNG a b =
-         checkerror_unit (Cpdf.drawPNG (Js.to_string a) (Js.to_string b))
        method drawJPEGMemory a b =
          checkerror_unit (Cpdf.drawJPEGMemory (Js.to_string a) (data_in b))
+       method drawPNG a b =
+         checkerror_unit (Cpdf.drawPNG (Js.to_string a) (Js.to_string b))
        method drawPNGMemory a b =
          checkerror_unit (Cpdf.drawPNGMemory (Js.to_string a) (data_in b))
        method drawImage a =
@@ -1042,8 +938,6 @@ let _ =
          checkerror_unit (Cpdf.drawBT ())
        method drawET =
          checkerror_unit (Cpdf.drawET ())
-       method loadFont a b =
-         checkerror_unit (Cpdf.loadFont (Js.to_string a) (Js.to_string b))
        method drawFont a =
          checkerror_unit (Cpdf.drawFont (Js.to_string a))
        method drawFontSize a =
@@ -1060,10 +954,10 @@ let _ =
          checkerror_unit (Cpdf.drawWordSpace a)
        method drawTextScale a =
          checkerror_unit (Cpdf.drawTextScale a)
-       method drawRise a =
-         checkerror_unit (Cpdf.drawRise a)
        method drawRenderMode a =
          checkerror_unit (Cpdf.drawRenderMode a)
+       method drawRise a =
+         checkerror_unit (Cpdf.drawRise a)
        method drawNL =
          checkerror_unit (Cpdf.drawNL ())
        method drawNewPage =
@@ -1071,35 +965,24 @@ let _ =
 
        (* CHAPTER 19. Miscellaneous *)
        method draft pdf range boxes =
-         let range = range_of_array range in
-         let ret = Cpdf.draft pdf range boxes in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.draft pdf (Js.to_string range) boxes)
        method removeAllText pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeAllText pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.removeAllText pdf (Js.to_string range))
        method blackText pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.blackText pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.blackText pdf (Js.to_string range))
        method blackLines pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.blackLines pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.blackLines pdf (Js.to_string range))
        method blackFills pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.blackFills pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.blackFills pdf (Js.to_string range))
+       method revealText pdf range =
+         checkerror_unit (Cpdf.revealText pdf (Js.to_string range))
+       method getSpotColours pdf =
+         get_array
+           (fun () -> Cpdf.startGetSpotColours pdf)
+           (fun i -> Js.string (Cpdf.getSpotColour i))
+           Cpdf.endGetSpotColours
        method thinLines pdf range min_thickness =
-         let range = range_of_array range in
-         let ret = Cpdf.thinLines pdf range min_thickness in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.thinLines pdf (Js.to_string range) min_thickness)
        method copyId pdf_from pdf_to =
          checkerror_unit (Cpdf.copyId pdf_from pdf_to)
        method removeId pdf =
@@ -1119,8 +1002,86 @@ let _ =
        method getDictEntries pdf key =
          checkerror (data_out (Cpdf.getDictEntries pdf (Js.to_string key)))
        method removeClipping pdf range =
-         let range = range_of_array range in
-         let ret = Cpdf.removeClipping pdf range in
-           Cpdf.deleterange range;
-           checkerror_unit ret
+         checkerror_unit (Cpdf.removeClipping pdf (Js.to_string range))
+       method removeJavaScript pdf =
+         checkerror_unit (Cpdf.removeJavaScript pdf)
+       method removeArticleThreads pdf =
+         checkerror_unit (Cpdf.removeArticleThreads pdf)
+       method removePagePiece pdf =
+         checkerror_unit (Cpdf.removePagePiece pdf)
+       method removeSearchIndex pdf =
+         checkerror_unit (Cpdf.removeSearchIndex pdf)
+       method removeOutputIntents pdf =
+         checkerror_unit (Cpdf.removeOutputIntents pdf)
+       method removeWebCapture pdf =
+         checkerror_unit (Cpdf.removeWebCapture pdf)
+       method removeProcsets pdf =
+         checkerror_unit (Cpdf.removeProcsets pdf)
+       method removeAcroForm pdf =
+         checkerror_unit (Cpdf.removeAcroForm pdf)
+       method removeThumbnails pdf =
+         checkerror_unit (Cpdf.removeThumbnails pdf)
+       method removePageComments pdf =
+         checkerror_unit (Cpdf.removePageComments pdf)
+       method containsJavaScript pdf =
+         checkerror_bool (Cpdf.containsJavaScript pdf)
+       method sanitize pdf =
+         checkerror_unit (Cpdf.sanitize pdf)
+       method removeMarkedContent pdf range =
+         checkerror_unit (Cpdf.removeMarkedContent pdf (Js.to_string range))
+       method getObjJSON pdf objspec =
+         checkerror (data_out (Cpdf.getObjJSON pdf (Js.to_string objspec)))
+       method replaceObj pdf chain json =
+         checkerror_unit (Cpdf.replaceObj pdf (Js.to_string chain) (Js.to_string json))
+       method removeObj pdf objnum =
+         checkerror_unit (Cpdf.removeObj pdf (Js.to_string objnum))
+       method extractStream pdf objspec decompress =
+         checkerror (data_out (Cpdf.extractStream pdf (Js.to_string objspec) decompress))
+       method replaceStream pdf objspec filename =
+         checkerror_unit (Cpdf.replaceStream pdf (Js.to_string objspec) (Js.to_string filename))
+
+       (* CHAPTER 20. Accessibility (PDF/UA) *)
+       method verifyJSON pdf test =
+         checkerror (data_out (Cpdf.verifyJSON pdf (Js.to_string test)))
+       method markAs pdf subformat =
+         checkerror_unit (Cpdf.markAs pdf subformat)
+       method removeMark pdf =
+         checkerror_unit (Cpdf.removeMark pdf)
+       method extractStructTree pdf =
+         checkerror (data_out (Cpdf.extractStructTree pdf))
+       method replaceStructTree pdf data =
+         checkerror_unit (Cpdf.replaceStructTree pdf (data_in data))
+       method removeStructTree pdf =
+         checkerror_unit (Cpdf.removeStructTree pdf)
+       method markAsArtifact pdf =
+         checkerror_unit (Cpdf.markAsArtifact pdf)
+
+       (* CHAPTER 21. Redaction *)
+       method redactReset =
+         checkerror_unit (Cpdf.redactReset ())
+       method redactSetSpecs text images inline_images vectors annotations =
+         checkerror_unit
+           (Cpdf.redactSetSpecs (Js.to_string text) (Js.to_string images)
+              (Js.to_string inline_images) (Js.to_string vectors) (Js.to_string annotations))
+       method redactSetLinkSpecs bookmarks links structure =
+         checkerror_unit
+           (Cpdf.redactSetLinkSpecs (Js.to_string bookmarks) (Js.to_string links) (Js.to_string structure))
+       method redactSetAppearance show r g b outline opacity linewidth underneath =
+         checkerror_unit (Cpdf.redactSetAppearance show r g b outline opacity linewidth underneath)
+       method redactSetInvert b =
+         checkerror_unit (Cpdf.redactSetInvert b)
+       method redactSetApplyAppearance b =
+         checkerror_unit (Cpdf.redactSetApplyAppearance b)
+       method redactSetSanitize b =
+         checkerror_unit (Cpdf.redactSetSanitize b)
+       method redactPages pdf range =
+         checkerror_unit (Cpdf.redactPages pdf (Js.to_string range))
+       method redactShape pdf range rectangles =
+         checkerror_unit (Cpdf.redactShape pdf (Js.to_string range) (Js.to_string rectangles))
+       method redactApply pdf range =
+         checkerror_unit (Cpdf.redactApply pdf (Js.to_string range))
+       method redactApplyType pdf range subtype =
+         checkerror_unit (Cpdf.redactApplyType pdf (Js.to_string range) (Js.to_string subtype))
+       method showBoundingBoxes pdf range =
+         checkerror_unit (Cpdf.showBoundingBoxes pdf (Js.to_string range))
     end)

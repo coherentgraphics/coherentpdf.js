@@ -3,9 +3,9 @@ PDFMODS = pdfe pdfutil pdfio pdftransform pdfunits pdfpaper \
   pdfcryptprimitives pdf pdfcrypt pdfflate pdfcodec pdfwrite pdfgenlex \
   pdfread pdfjpeg pdfops pdfdest pdfmarks pdfpagelabels pdftree pdfst pdfpage \
   pdfannot pdffun pdfspace pdfimage pdfafm pdfafmdata pdfglyphlist pdfcmapdata \
-  pdfcmap pdftext pdfstandard14 pdfdate pdfocg pdfmerge \
+  pdfcmap pdftext pdfstandard14 pdfdate pdfocg pdfmerge pdflinearize \
   cpdfyojson cpdfxmlm \
-  cpdfutil cpdfunicodedata cpdferror cpdfdebug cpdfjson cpdfstrftime \
+  cpdfutil cpdfunicodedata cpdfcmapdata cpdferror cpdfdebug cpdfjson cpdfstrftime \
   cpdfcoord cpdfattach cpdfpagespec cpdfposition cpdfpresent cpdfmetadata \
   cpdfbookmarks cpdfpage cpdftruetype cpdfremovetext \
   cpdfembed cpdffont cpdftype cpdfaddtext cpdfpad cpdfocg \
@@ -17,7 +17,7 @@ PDFMODS = pdfe pdfutil pdfio pdftransform pdfunits pdfpaper \
   cpdfcommand \
   cpdf
 
-SOURCES = gpc.c gpcml.c flatestubs.c rijndael-alg-fst.c stubs-aes.c sha2.c stubs-sha2.c \
+SOURCES = gpc.c gpcml.c flatestubs.c rijndael-alg-fst.c stubs-aes.c sha2.c stubs-sha2.c stubs-random.c \
 	  $(foreach x,$(PDFMODS),$(x).ml $(x).mli) exports.ml
 
 PACKS = unix js_of_ocaml js_of_ocaml-ppx
