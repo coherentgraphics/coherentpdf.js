@@ -99,9 +99,15 @@ Examples
 
 Server-side: `cpdflibtest.js` tests every function in coherentpdf.js.
 
-Client-side: `index.html` is an interactive browser example with the worker
-`cpdfworker.js`. You will need to run this from a real server, for example
-`http-server`, rather than just loading `index.html` directly.
+Client-side: `demo/` is an interactive demonstration. Choose files, stack up
+operations, see the resulting pages, and copy the code which made them. It uses
+`dist/coherentpdf.browser.min.js`, and pdf.js (in `demo/vendor/`) for previews.
+Run `./server`, then open `http://localhost:8080/demo/`.
+
+`index.html` is a minimal example, with the worker `cpdfworker.js`.
+
+You will need to run both from a real server, for example `http-server`, rather
+than just loading the HTML file directly.
 
 
 Contact

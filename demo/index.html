@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>coherentpdf.js demo</title>
+<meta name="description" content="Try coherentpdf.js, a JavaScript library for editing PDF files. Merge, impose, stamp, redact, encrypt and squeeze your own PDFs in the browser, and see the code which does it.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23ffd40d'/><circle cx='19' cy='13' r='10' fill='%23de0d73'/><circle cx='11' cy='20' r='8' fill='%23009edb' fill-opacity='.85'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="top">
+<header>
+  <div>
+    <h1>coherentpdf.js</h1>
+    <p>Edit PDF files in JavaScript. Try it here on your own: they are processed in this tab and never uploaded.</p>
+  </div>
+  <nav>
+    <a href="https://www.coherentpdf.com/jscpdf/index.html">API reference</a>
+    <a href="https://github.com/coherentgraphics/coherentpdf.js">GitHub</a>
+    <a class="button" href="#licence">Get a licence</a>
+  </nav>
+</header>
+
+<main id="bench">
+  <section id="recipe" aria-label="Files and steps">
+    <div class="head"><h2>Files</h2><button id="undo" class="quiet" disabled>Undo</button></div>
+    <ul id="files"></ul>
+    <label class="drop" for="add-files">Add PDF, PNG or JPEG files<input id="add-files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"></label>
+
+    <h2>Start from</h2>
+    <div id="presets"></div>
+
+    <h2>Steps</h2>
+    <ol id="steps"></ol>
+    <label class="sr" for="add-step">Add a step</label>
+    <select id="add-step"></select>
+
+    <h2>Save</h2>
+    <div id="save"></div>
+  </section>
+
+  <section id="preview" aria-label="Result">
+    <div class="bar">
+      <p id="status" role="status">Loading the library…</p>
+      <button id="stop" hidden>Stop</button>
+      <label class="sr" for="part">File to show</label>
+      <select id="part" hidden></select>
+      <label id="zoom-label" for="zoom">Size <input id="zoom" type="range" min="90" max="900" step="10"></label>
+      <button id="download" class="main" disabled>Download</button>
+    </div>
+    <div id="problem" role="alert" hidden></div>
+    <div id="hint" hidden></div>
+    <div id="pages" tabindex="0" aria-label="Pages"></div>
+  </section>
+
+  <section id="side" aria-label="Code and document details">
+    <div class="tabs" role="tablist">
+      <button id="tab-code" role="tab" aria-controls="code" aria-selected="true">Code</button>
+      <button id="tab-inspect" role="tab" aria-controls="inspect" aria-selected="false" tabindex="-1">Inspect</button>
+    </div>
+    <div id="code" role="tabpanel" aria-labelledby="tab-code">
+      <p id="code-about">This is the program that made the pages shown here. Edit it if you like.</p>
+      <pre id="listing"></pre>
+      <textarea id="editor" hidden spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Program"></textarea>
+      <div class="row">
+        <button id="edit">Edit</button>
+        <button id="run" class="main" hidden>Run</button>
+        <button id="discard" hidden>Back to steps</button>
+        <button id="copy">Copy as Node script</button>
+      </div>
+    </div>
+    <div id="inspect" role="tabpanel" aria-labelledby="tab-inspect" hidden></div>
+  </section>
+</main>
+</div>
+
+<section class="more">
+  <h2>There is much more in the library</h2>
+  <dl>
+    <div><dt>Pages</dt><dd>Merge and split keeping bookmarks, crop, scale, flip, chop, pad, impose, printer’s marks</dd></div>
+    <div><dt>Content</dt><dd>Stamps, watermarks, Bates numbers, drawing, paragraphs, redaction, text to PDF, images to PDF</dd></div>
+    <div><dt>Structure</dt><dd>Bookmarks, tables of contents, annotations, attachments, page labels, layers, XMP metadata</dd></div>
+    <div><dt>Files</dt><dd>AES encryption, lossless squeezing, repair of malformed files, PDF to JSON and back, PDF/UA</dd></div>
+  </dl>
+</section>
+
+<section class="licence" id="licence">
+  <div>
+    <h2>Use it in your product</h2>
+    <p>coherentpdf.js runs in Node and in the browser. It is free under the AGPL. If your project can’t meet the terms of the AGPL, you need a commercial licence.</p>
+    <p class="row">
+      <a class="button" href="mailto:contact@coherentgraphics.co.uk?subject=coherentpdf.js%20commercial%20licence">Ask about a commercial licence</a>
+      <a href="https://coherentpdf.com/cpdfjsmanual.pdf">Read the manual (PDF)</a>
+    </p>
+  </div>
+  <pre>&lt;script src="coherentpdf.browser.min.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  const pdf = coherentpdf.fromMemory(bytes, '');
+  coherentpdf.twoUp(pdf, 'all');
+  const out = coherentpdf.toMemory(pdf, false, false);
+  coherentpdf.deletePdf(pdf);
+&lt;/script&gt;</pre>
+</section>
+
+<footer>
+  <p><a href="https://www.coherentpdf.com/">Coherent Graphics Ltd</a> · <a href="mailto:contact@coherentgraphics.co.uk">contact@coherentgraphics.co.uk</a></p>
+  <p>All editing on this page is done by coherentpdf.js <span id="version"></span>. Mozilla’s <a href="https://mozilla.github.io/pdf.js/">pdf.js</a> draws the preview.</p>
+</footer>
+
+<dialog id="password"><form method="dialog">
+  <h2>This file has a password</h2>
+  <p id="password-name"></p>
+  <label for="password-input">Password</label>
+  <input id="password-input" type="password" autocomplete="off">
+  <p class="row"><button class="main" value="ok">Open</button><button value="cancel" formnovalidate>Leave it out</button></p>
+</form></dialog>
+
+<script>
+  if (location.protocol === 'file:') {
+    document.getElementById('status').textContent = 'This page needs a web server';
+    const p = document.getElementById('problem');
+    p.hidden = false;
+    p.textContent = 'Browsers do not allow workers on pages opened straight from disk. Run ./server in the coherentpdf.js directory, then open http://localhost:8080/demo/';
+  }
+</script>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
