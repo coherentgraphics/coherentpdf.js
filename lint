@@ -1,4 +1,5 @@
 npx eslint cpdfcrypt.js
 npx eslint cpdfzlib.js
+npx eslint cpdfunix.js
 npx eslint nodestubs.js
 npx eslint cpdflibtest.js

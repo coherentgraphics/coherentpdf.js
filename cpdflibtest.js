@@ -41,8 +41,8 @@ console.log("---cpdf_embedStd14()");
 cpdf.embedStd14(true);
 console.log("---cpdf_embedStd14Dir()");
 cpdf.embedStd14Dir("fonts");
-console.log("---cpdf_JSONUTF8()");
-cpdf.jsonUTF8(true);
+console.log("---cpdf_setKern()");
+cpdf.setKern(true);
 console.log("---cpdf_clearError()");
 
 /* CHAPTER 1. Basics */
@@ -276,7 +276,8 @@ console.log("---cpdf_decompress()");
 cpdf.decompress(tocompress);
 cpdf.toFile(tocompress, "testoutputs/05decompressed.pdf", false, false);
 console.log("---cpdf_squeezeInMemory()");
-cpdf.squeezeInMemory(tocompress);
+cpdf.squeezeInMemory(tocompress, true, false);
+cpdf.squeezeInMemory(tocompress, true, true);
 cpdf.toFile(tocompress, "testoutputs/05squeezedinmemory.pdf", false, false);
 cpdf.deletePdf(tocompress);
 
@@ -413,19 +414,22 @@ cpdf.deletePdf(logo);
 console.log("***** CHAPTER 9. Multipage facilities");
 var mp = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 console.log("---cpdf_twoUp()");
-cpdf.twoUp(mp);
+cpdf.twoUp(mp, "all");
 cpdf.toFile(mp, "testoutputs/09mp.pdf", false, false);
 console.log("---cpdf_twoUpStack()");
 var mp2 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-cpdf.twoUpStack(mp2);
+cpdf.twoUpStack(mp2, "all");
 cpdf.toFile(mp2, "testoutputs/09mp2.pdf", false, false);
 console.log("---cpdf_impose()");
 var mp25 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-cpdf.impose(mp25, 5.0, 4.0, false, false, false, false, false, 40.0, 20.0, 2.0);
+cpdf.impose(mp25, "all", 5.0, 4.0, false, false, false, false, false, 40.0, 20.0, 2.0);
 cpdf.toFile(mp25, "testoutputs/09mp25.pdf", false, false);
 var mp26 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
-cpdf.impose(mp26, 2000, 1000, true, false, false, false, false, 40.0, 20.0, 2.0);
+cpdf.impose(mp26, "all", 2000, 1000, true, false, false, false, false, 40.0, 20.0, 2.0);
 cpdf.toFile(mp26, "testoutputs/09mp26.pdf", false, false);
+var mp27 = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.impose(mp27, "2-5", 2.0, 1.0, false, false, false, false, false, 0.0, 0.0, 0.0);
+cpdf.toFile(mp27, "testoutputs/09mp27.pdf", false, false);
 console.log("---cpdf_chop()");
 var mp25a = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
 var all25abc = "all";
@@ -1128,7 +1132,7 @@ cpdf.drawBT();
 cpdf.drawText("Another page");
 cpdf.drawET();
 console.log("---cpdf_drawEndExtended()");
-cpdf.drawEndExtended(draw, drawall, true, 10, "filename.txt");
+cpdf.drawEndExtended(draw, drawall, false, true, 10, 4, "filename.txt");
 cpdf.toFile(draw, "testoutputs/drawn.pdf", false, false);
 cpdf.deletePdf(draw);
 
@@ -1142,7 +1146,8 @@ console.log("---cpdf_draft()");
 cpdf.draft(misc[1], misc_r, true);
 cpdf.toFile(misc[1], "testoutputs/99draft.pdf", false, false);
 console.log("---cpdf_removeAllText()");
-cpdf.removeAllText(misc[2], misc_r);
+cpdf.removeAllText(misc[2], misc_r, true);
+cpdf.removeAllText(misc[2], misc_r, false);
 cpdf.toFile(misc[2], "testoutputs/99removealltext.pdf", false, false);
 console.log("---cpdf_blackText()");
 cpdf.blackText(misc[3], misc_r);
@@ -1338,10 +1343,11 @@ cpdf.deletePdf(n12);
 var n13 = cpdf.fromFile("testinputs/image.pdf", "");
 var n13r = "all";
 console.log("---cpdf_extractImages()");
-prerr(() => cpdf.extractImages(n13, n13r, "testoutputs/13extracted%%%", false, true));
-prerr(() => cpdf.extractImages(n13, n13r, "testoutputs/13extractedmerged%%%", true, false));
+prerr(() => cpdf.extractImages(n13, n13r, "testoutputs/13extracted%%%", false, true, false));
+prerr(() => cpdf.extractImages(n13, n13r, "testoutputs/13extractedmerged%%%", true, false, false));
+prerr(() => cpdf.extractImages(n13, n13r, "testoutputs/13extractedraw%%%", false, false, true));
 console.log("---cpdf_extractSingleImage()");
-prerr(() => cpdf.extractSingleImage(n13, 5, "testoutputs/13extractedsingle", false));
+prerr(() => cpdf.extractSingleImage(n13, 5, "testoutputs/13extractedsingle", false, false));
 console.log("---cpdf_processImages()");
 prerr(() => cpdf.processImages(n13, n13r, 100.0, 50.0, 101.0, "None", 0.0, 101.0, 100.0, 0.0, false));
 cpdf.toFile(n13, "testoutputs/13processimages.pdf", false, false);
@@ -1349,19 +1355,23 @@ cpdf.deletePdf(n13);
 var n13b = cpdf.fromFile("hello.pdf", "");
 var n13br = "all";
 console.log("---cpdf_rasterize()");
-prerr(() => cpdf.rasterize(n13b, n13br, "png16m", 72.0));
+prerr(() => cpdf.rasterize(n13b, n13br, "png16m", 72.0, false, true, false, 75, false));
+prerr(() => cpdf.rasterize(n13b, n13br, "jpeg", 72.0, true, true, true, 50, true));
 cpdf.toFile(n13b, "testoutputs/13rasterize.pdf", false, false);
 console.log("---cpdf_outputImages()");
 var n13c = cpdf.fromFile("hello.pdf", "");
-prerr(() => cpdf.outputImages(n13c, n13br, "testoutputs/13outputimage%%%.png", "png16m", 72.0));
+prerr(() => cpdf.outputImages(n13c, n13br, "testoutputs/13outputimage%%%.png", "png16m", 72.0,
+                              "/CropBox", true, true, false, 75));
 cpdf.deletePdf(n13b);
 cpdf.deletePdf(n13c);
 
 /* CHAPTER 15. PDF and JSON */
 console.log("---cpdf_pageContentJSON()");
 var n15 = cpdf.fromFile("hello.pdf", "");
-var pcjdata = cpdf.pageContentJSON(n15, "all");
+var pcjdata = cpdf.pageContentJSON(n15, "all", true, true, true);
 console.log("page content JSON length > 0: %i", n(pcjdata.length > 0));
+var pcjdata2 = cpdf.pageContentJSON(n15, "all", true, false, true);
+console.log("shorter without text: %i", n(pcjdata2.length < pcjdata.length));
 cpdf.deletePdf(n15);
 
 /* CHAPTER 16. Optional Content Groups */
@@ -1521,3 +1531,242 @@ cpdf.deletePdf(n21);
 cpdf.deletePdf(n21b);
 cpdf.deletePdf(n21c);
 cpdf.deletePdf(n21d);
+
+/* Additions for cpdf 3.0, and changes in behaviour. */
+var all30 = "all";
+function filebytes(f) { return new Uint8Array(fs.readFileSync(f)); }
+
+/* CHAPTER 0. Preliminaries */
+console.log("---cpdf_setCreateXMP()");
+var n30 = cpdf.fromFile("hello.pdf", "");
+cpdf.setTitle(n30, "Old-style title");
+cpdf.removeMetadata(n30);
+cpdf.setTitleXMP(n30, "XMP title");
+console.log("XMP title when not creating = [%s]", cpdf.getTitleXMP(n30));
+cpdf.setCreateXMP(true);
+cpdf.setTitleXMP(n30, "XMP title");
+cpdf.setCreateXMP(false);
+console.log("XMP title when creating = [%s]", cpdf.getTitleXMP(n30));
+console.log("title = [%s]", cpdf.getTitle(n30));
+console.log("---cpdf_extractAllMetadata()");
+cpdf.extractAllMetadata(n30, "testoutputs");
+cpdf.deletePdf(n30);
+console.log("---cpdf_setPrerotate()");
+var rotated = cpdf.fromFile("hello.pdf", "");
+var rotatedstamp = cpdf.fromFile("testinputs/logo.pdf", "");
+cpdf.rotate(rotated, all30, 90);
+cpdf.rotate(rotatedstamp, all30, 90);
+cpdf.stampOn(rotatedstamp, rotated, all30);
+console.log("rotation without prerotate = %i", cpdf.getPageRotation(rotated, 1));
+cpdf.setPrerotate(true);
+cpdf.stampOn(rotatedstamp, rotated, all30);
+cpdf.setPrerotate(false);
+console.log("rotation with prerotate = %i", cpdf.getPageRotation(rotated, 1));
+console.log("rotation of stamp unaltered = %i", cpdf.getPageRotation(rotatedstamp, 1));
+cpdf.toFile(rotated, "testoutputs/30prerotate.pdf", false, false);
+var rotatedcombine = cpdf.combinePages(rotated, rotatedstamp, false, false);
+console.log("rotation after cpdf_combinePages = %i, stamp unaltered = %i",
+            cpdf.getPageRotation(rotatedcombine, 1), cpdf.getPageRotation(rotatedstamp, 1));
+cpdf.toFile(rotatedcombine, "testoutputs/30combinerotated.pdf", false, false);
+var rotatedfit = cpdf.fromFile("hello.pdf", "");
+cpdf.rotate(rotatedfit, all30, 90);
+cpdf.setPrerotate(true);
+cpdf.scaleToFitPaper(rotatedfit, all30, cpdf.a4portrait, 1.0, 0);
+cpdf.rotate(rotatedfit, all30, 90);
+cpdf.stretch(rotatedfit, all30, 400.0, 300.0);
+cpdf.rotate(rotatedfit, all30, 90);
+cpdf.centerToFit(rotatedfit, all30, 600.0, 600.0);
+cpdf.rotate(rotatedfit, all30, 90);
+cpdf.addTextSimple(rotatedfit, all30, "Prerotated", cpdf.topLeft, 20.0, 20.0, "Times-Roman", 20.0);
+cpdf.setPrerotate(false);
+console.log("rotation after fitting = %i", cpdf.getPageRotation(rotatedfit, 1));
+cpdf.toFile(rotatedfit, "testoutputs/30prerotatefit.pdf", false, false);
+cpdf.deletePdf(rotated);
+cpdf.deletePdf(rotatedstamp);
+cpdf.deletePdf(rotatedcombine);
+cpdf.deletePdf(rotatedfit);
+
+/* CHAPTER 2. Merging and Splitting */
+console.log("---cpdf_splitMax()");
+var tosplit = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+var splitmax = cpdf.splitMax(tosplit, 200000);
+var splitpages = 0;
+var splitfits = true;
+for (var x = 0; x < splitmax.length; x++) {
+  if (cpdf.toMemory(splitmax[x], false, false).length > 200000) splitfits = false;
+  splitpages += cpdf.pages(splitmax[x]);
+  cpdf.deletePdf(splitmax[x]);
+}
+console.log("more than one = %i, all fit = %i, all pages = %i", n(splitmax.length > 1), n(splitfits),
+            n(splitpages === cpdf.pages(tosplit)));
+expected(() => cpdf.splitMax(tosplit, 100));
+console.log("---cpdf_spray()");
+var sprayed = cpdf.spray(tosplit, "1-7", 3);
+for (var x = 0; x < sprayed.length; x++) {
+  console.log("output %i has %i pages", x, cpdf.pages(sprayed[x]));
+  cpdf.deletePdf(sprayed[x]);
+}
+expected(() => cpdf.spray(tosplit, "1-2", 3));
+cpdf.deletePdf(tosplit);
+var ua30 = cpdf.blankDocumentPDFUA(cpdf.pdfua1, "Tagged", cpdf.a4portrait, 2);
+sprayed = cpdf.spray(ua30, all30, 2);
+process.stdout.write("(expected error: no structure tree) ");
+prerr(() => cpdf.getObjJSON(sprayed[0], "/Root/StructTreeRoot"));
+cpdf.deletePdf(sprayed[0]);
+cpdf.deletePdf(sprayed[1]);
+console.log("original still has structure tree = %i",
+            n(cpdf.getObjJSON(ua30, "/Root/StructTreeRoot").length > 0));
+cpdf.deletePdf(ua30);
+
+/* CHAPTER 3. Pages */
+console.log("---cpdf_getUserUnits()");
+var units = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+console.log("user units = %s", cpdf.getUserUnits(units, 1).toFixed(6));
+console.log("---cpdf_setUserUnits()");
+cpdf.setUserUnits(units, "2-3", 2.5);
+console.log("user units = %s, %s", cpdf.getUserUnits(units, 1).toFixed(6),
+            cpdf.getUserUnits(units, 2).toFixed(6));
+expected(() => cpdf.setUserUnits(units, all30, 0.0));
+
+/* CHAPTER 10. Annotations */
+console.log("---cpdf_addRedactionAnnotationExtended()");
+cpdf.addRedactionAnnotationExtended(units, "1", 100.0, 100.0, 400.0, 300.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0,
+                                    0.5, "REDACTED ", 1.0, 1.0, 1.0, cpdf.centreJustify, true, false,
+                                    "Helvetica", 12.0);
+cpdf.toFile(units, "testoutputs/30redactionannotation.pdf", false, false);
+
+/* CHAPTER 11. Document Information and Metadata */
+console.log("---cpdf_getPageLabelsJSON()");
+cpdf.addPageLabels(units, cpdf.lowercaseRoman, "P-", 1, "1-3", false);
+var labelsdata = cpdf.getPageLabelsJSON(units);
+cpdf.removePageLabels(units);
+cpdf.addPageLabelsJSON(units, labelsdata);
+console.log("label after round trip = %s", cpdf.getPageLabelStringForPage(units, 2));
+cpdf.openAtPageCustom(units, "[[P-iii] /Fit]");
+cpdf.setPageMode(units, cpdf.useOC);
+console.log("page mode is useOC = %i", n(cpdf.getPageMode(units) === cpdf.useOC));
+cpdf.deletePdf(units);
+
+/* CHAPTER 17. Creating New PDFs */
+console.log("---cpdf_fromJPEG2000()");
+var jp2 = cpdf.fromJPEG2000("testinputs/jp2.jp2");
+cpdf.toFile(jp2, "testoutputs/30jpeg2000.pdf", false, false);
+cpdf.deletePdf(jp2);
+console.log("---cpdf_fromJPEG2000Memory()");
+var jp2file = filebytes("testinputs/jp2.jp2");
+var jp2mem = cpdf.fromJPEG2000Memory(jp2file);
+cpdf.toFile(jp2mem, "testoutputs/30jpeg2000memory.pdf", false, false);
+cpdf.deletePdf(jp2mem);
+console.log("---cpdf_fromJBIG2()");
+var jbig2 = cpdf.fromJBIG2("testinputs/jbig2.jbig2", "testinputs/jbig2global.jbig2");
+cpdf.toFile(jbig2, "testoutputs/30jbig2.pdf", false, false);
+cpdf.deletePdf(jbig2);
+console.log("---cpdf_fromJBIG2Memory()");
+var jbig2file = filebytes("testinputs/jbig2.jbig2");
+var jbig2global = filebytes("testinputs/jbig2global.jbig2");
+var jbig2mem = cpdf.fromJBIG2Memory(jbig2file, jbig2global);
+cpdf.toFile(jbig2mem, "testoutputs/30jbig2memory.pdf", false, false);
+cpdf.deletePdf(jbig2mem);
+cpdf.deletePdf(cpdf.fromJBIG2Memory(jbig2file, null));
+cpdf.deletePdf(cpdf.fromJBIG2Memory(jbig2file));
+
+/* CHAPTER 18. Drawing on PDFs */
+var tagged = cpdf.blankDocumentPDFUA(cpdf.pdfua2, "Tagged drawing", cpdf.a4portrait, 1);
+cpdf.drawBegin();
+console.log("---cpdf_drawRoleMap()");
+cpdf.drawRoleMap("/S1 /H1");
+console.log("---cpdf_drawNamespace()");
+cpdf.drawNamespace("PDF2");
+cpdf.drawMTrans(50.0, 700.0);
+console.log("---cpdf_drawSTag()");
+cpdf.drawSTag("Sect");
+console.log("---cpdf_drawTag()");
+cpdf.drawTag("S1");
+cpdf.drawBT();
+cpdf.drawFont("Times-Roman");
+cpdf.drawFontSize(24.0);
+console.log("---cpdf_drawAutoTags()");
+cpdf.drawAutoTags(false);
+cpdf.drawText("A heading");
+cpdf.drawAutoTags(true);
+cpdf.drawET();
+console.log("---cpdf_drawEndTag()");
+cpdf.drawEndTag();
+expected(() => cpdf.drawPara(cpdf.leftJustify, 200.0, "Not in a text section"));
+cpdf.drawMTrans(0.0, -50.0);
+cpdf.drawBT();
+cpdf.drawFontSize(12.0);
+cpdf.drawLeading(14.0);
+console.log("---cpdf_drawPara()");
+cpdf.drawPara(cpdf.centreJustify, 200.0,
+              "A paragraph with a = b in it, long enough to need more than one line at this width.");
+console.log("---cpdf_drawParas()");
+cpdf.drawParas(20.0, cpdf.leftJustify, 200.0,
+               "The first of two paragraphs, each of which is indented.\n" +
+               "The second of two paragraphs, each of which is indented.");
+cpdf.drawET();
+console.log("---cpdf_drawEndSTag()");
+cpdf.drawEndSTag();
+console.log("---cpdf_drawEltInfo()");
+cpdf.drawEltInfo("Alt", "{\"U\": \"An image\"}");
+console.log("---cpdf_drawJPEG2000()");
+cpdf.drawJPEG2000("J", "testinputs/jp2.jp2");
+console.log("---cpdf_drawJPEG2000Memory()");
+cpdf.drawJPEG2000Memory("J2", jp2file);
+cpdf.drawMTrans(0.0, -300.0);
+cpdf.drawPush();
+cpdf.drawMScale(0.0, 0.0, 100.0, 100.0);
+cpdf.drawImage("J");
+cpdf.drawPop();
+cpdf.drawMTrans(150.0, 0.0);
+cpdf.drawPush();
+cpdf.drawMScale(0.0, 0.0, 100.0, 100.0);
+cpdf.drawImage("J2");
+cpdf.drawPop();
+console.log("---cpdf_drawEndEltInfo()");
+cpdf.drawEndEltInfo("Alt");
+console.log("---cpdf_drawAutoArtifacts()");
+cpdf.drawAutoArtifacts(false);
+console.log("---cpdf_drawArtifact()");
+cpdf.drawArtifact();
+cpdf.drawRect(0.0, -50.0, 100.0, 20.0);
+cpdf.drawFill();
+console.log("---cpdf_drawEndArtifact()");
+cpdf.drawEndArtifact();
+cpdf.drawEndExtended(tagged, all30, true, false, 0, 0, "");
+cpdf.toFile(tagged, "testoutputs/30tagged.pdf", false, false);
+console.log("%s", str(cpdf.extractStructTree(tagged)));
+cpdf.deletePdf(tagged);
+
+console.log("---cpdf_drawEnd()");
+var drawnplain = cpdf.blankDocumentPaper(cpdf.a4portrait, 1);
+cpdf.drawBegin();
+cpdf.drawRect(100.0, 100.0, 100.0, 100.0);
+cpdf.drawFill();
+cpdf.drawEnd(drawnplain, all30);
+cpdf.toFile(drawnplain, "testoutputs/30drawend.pdf", false, false);
+cpdf.deletePdf(drawnplain);
+
+/* CHAPTER 19. Miscellaneous */
+console.log("---cpdf_joinContentStreams()");
+var joined = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.addContent("BT ET", false, joined, all30);
+cpdf.joinContentStreams(joined, all30);
+cpdf.toFile(joined, "testoutputs/30joined.pdf", false, false);
+console.log("---cpdf_checkTransparency()");
+cpdf.addText(false, joined, "2,4", "Transparent", cpdf.topLeft, 20.0, 20.0, 1.0, 0, 0, "Helvetica", 20.0,
+             0.0, 0.0, 0.0, false, "/MediaBox", false, 0.5, cpdf.leftJustify, false, false, 0, false, "", 0.0);
+var transparent = cpdf.checkTransparency(joined, "1-5");
+for (var x = 0; x < transparent.length; x++) console.log("page %i has transparency", transparent[x]);
+cpdf.deletePdf(joined);
+
+/* CHAPTER 21. Redaction */
+console.log("---cpdf_redactPreset()");
+cpdf.redactPreset("all-content,process-metadata,sanitize");
+var preset = cpdf.fromFile("testinputs/cpdflibmanual.pdf", "");
+cpdf.redactShape(preset, "1", "0 0 1000 1000");
+cpdf.toFile(preset, "testoutputs/30redactpreset.pdf", false, false);
+cpdf.deletePdf(preset);
+cpdf.redactPreset("all-content-scan");
+expected(() => cpdf.redactPreset("nosuchpreset"));
+cpdf.redactReset();

@@ -103,10 +103,31 @@ function embedStd14(b) {}
 @arg {string} d */
 function embedStd14Dir(d) {}
 
+/** Calling this function with a false argument prevents the kerning of text in
+the Standard 14 fonts, and in TrueType fonts containing kerning data, as cpdf's
+-no-kern. Default value: true.
+@arg {boolean} b */
+function setKern(b) {}
+
+/** Calling this function with a true argument makes the pages concerned upright
+(see upright) before scaling to fit, stretching, centering to fit, adding text
+or stamping, as cpdf's -prerotate. Without it, those operations may give
+unexpected results on pages with a viewing rotation. When stamping, the stamp is
+made upright too, but its own document is not altered. Default: false.
+@arg {boolean} b */
+function setPrerotate(b) {}
+
+/** Calling this function with a true argument makes the functions which set XMP
+metadata fields (setTitleXMP etc.) create the field, or the whole of the XMP
+metadata, if it is absent. Otherwise, only an existing field is altered.
+Default: false.
+@arg {boolean} b */
+function setCreateXMP(b) {}
+
 /** Calling this function with a true argument makes operations which can do so
-(stamping, combining pages, imposition, adding text, tables of contents,
-text-to-PDF, image-to-PDF) preserve or create PDF/UA structure trees, as cpdf's
--process-struct-trees. Default: false.
+(merging, splitting, selecting pages, stamping, combining pages, imposition,
+adding text, tables of contents, text-to-PDF, image-to-PDF) preserve or create
+PDF/UA structure trees, as cpdf's -process-struct-trees. Default: false.
 @arg {boolean} b */
 function setProcessStructTrees(b) {}
 
@@ -450,11 +471,33 @@ function selectPages(pdf, range) {}
 
 /** splitOnBookmarks(pdf, level) splits a document at the pages of its bookmarks at
 the given level (0 = top level), returning an array of new documents. Any pages
-before the first such bookmark form a document of their own.
+before the first such bookmark form a document of their own. When splitting
+(here, and with splitMax and spray) any structure tree is removed, unless
+setProcessStructTrees has been called with a true argument.
 @arg {pdf} pdf
 @arg {number} level
 @return {pdf[]} */
 function splitOnBookmarks(pdf, level) {}
+
+/** splitMax(pdf, size) splits a document into new documents, each having as many
+pages as will fit in the given size in bytes when written with toFile or
+toMemory (without a new /ID). It is an error if a single page will not fit.
+Returns an array of the new documents.
+@arg {pdf} pdf
+@arg {number} size
+@return {pdf[]} */
+function splitMax(pdf, size) {}
+
+/** spray(pdf, range, outputs) makes the given number of new documents, dealing the
+pages in the range out to them in turn. For example, with two outputs, the first
+has the first, third, fifth... pages of the range, and the second has the
+others. There must be at least one page for each. Returns an array of the new
+documents.
+@arg {pdf} pdf
+@arg {range} range
+@arg {number} outputs
+@return {pdf[]} */
+function spray(pdf, range, outputs) {}
 
 // CHAPTER 3. Pages
 
@@ -687,6 +730,21 @@ function removeArt(pdf, range) {}
 @arg {range} range page range */
 function removeBleed(pdf, range) {}
 
+/** getUserUnits(pdf, pagenumber) returns the user units of a page: the size of its
+default user space unit, in points. This is 1.0 unless set.
+@arg {pdf} pdf
+@arg {number} pagenumber
+@return {number} */
+function getUserUnits(pdf, pagenumber) {}
+
+/** setUserUnits(pdf, range, units) sets the user units of the given pages. Nothing
+else is altered, so the physical size of the page changes. Must be greater than
+zero.
+@arg {pdf} pdf
+@arg {range} range
+@arg {number} units */
+function setUserUnits(pdf, range, units) {}
+
 /** Adds trim marks to the given pages, if the trimbox exists.
 @arg {pdf} pdf PDF document
 @arg {range} range page range */
@@ -751,9 +809,14 @@ method is supported.
 @arg {pdf} pdf PDF document */
 function decompress(pdf) {}
 
-/** Squeezes a pdf in memory.
-@arg {pdf} pdf PDF document */
-function squeezeInMemory(pdf) {}
+/** Squeezes a pdf in memory. If pagedata is true (as is usual), page content is
+recompressed too. If reprocess is also true, operators which have no effect are
+removed from page content, form XObjects and Type 3 glyphs. This is slower, but
+may give a little more compression.
+@arg {pdf} pdf PDF document
+@arg {boolean} pagedata recompress page content
+@arg {boolean} reprocess remove operators which have no effect */
+function squeezeInMemory(pdf, pagedata, reprocess) {}
 
 // CHAPTER 6. Bookmarks
 
@@ -865,7 +928,8 @@ function stampExtended(pdf, pdf2, range, isover, scale_stamp_to_fit, anchor, p1,
 /** combinePages(under, over, scale_to_fit, underneath) combines the PDFs
 page-by-page, putting each page of 'over' over each page of 'under'. If
 scale_to_fit is true, the 'over' pages are scaled to fit. If underneath is
-true, 'over' is instead put underneath 'under'. Returns a new PDF.
+true, 'over' is instead put underneath 'under'. Pages with a viewing rotation are
+made upright first. Returns a new PDF.
 @arg {pdf} under
 @arg {pdf} over
 @arg {boolean} scale_to_fit
@@ -984,8 +1048,9 @@ function addRectangle(pdf, range, w, h, anchor, p1, p2, r, g, b, outline, linewi
 @arg {range} range page range */
 function removeText(pdf, range) {}
 
-/** Return the width of a given string in the given standard font in thousandths of
-a point.
+/** Return the width of a given string in the given font (a standard font, or one
+loaded with loadFont) in thousandths of a point, for a font size of one point.
+This includes any kerning, unless turned off with setKern.
 @arg {font} font
 @arg {string} text
 @return {number} */
@@ -1009,22 +1074,25 @@ function stampAsXObject(pdf, range, stamp_pdf) {}
 
 // CHAPTER 9. Multipage facilities
 
-/** Imposes a PDF. There are two modes: imposing x * y, or imposing to fit a
-page of size x * y. This is controlled by fit. Columns imposes by columns
+/** Imposes the pages in the range, which must be contiguous and in order. Other
+pages are left alone. Use "all" for the whole document. There are two modes:
+imposing x * y, or imposing to fit a page of size x * y. This is controlled by fit. Columns imposes by columns
 rather than rows. rtl is right-to-left, btt bottom-to-top. Center is unused
 for now. Margin is the margin around the output, spacing the spacing between
 imposed inputs.
 @arg {pdf} pdf PDF document
+@arg {range} range page range
 @arg {number} x (explained above)
 @arg {number} y (explained above)
 @arg {boolean} fit (explained above)
+@arg {boolean} columns (explained above)
 @arg {boolean} rtl impose right to left
 @arg {boolean} btt impose bottom to top
 @arg {boolean} center unused
 @arg {number} margin margin around output pages
 @arg {number} spacing spacing between imposed pages
 @arg {number} linewidth line width */
-function impose(pdf, x, y, fit, columns, rtl, btt, center, margin, spacing, linewidth) {}
+function impose(pdf, range, x, y, fit, columns, rtl, btt, center, margin, spacing, linewidth) {}
 
 /** chop(pdf, range, x, y, columns, rtl, btt) chops each page in the range into x *
 y pieces. If columns is set, the pieces go by columns instead of rows. If rtl
@@ -1055,15 +1123,19 @@ position x. If columns is set, the pieces are arranged in reverse order.
 @arg {number} x */
 function chopV(pdf, range, columns, x) {}
 
-/** Imposes a document two up. twoUp does so by shrinking the page size, to fit
-two pages on one.
-@arg {pdf} pdf PDF document */
-function twoUp(pdf) {}
+/** Imposes the pages in the range two up. The range must be contiguous and in
+order, and other pages are left alone. twoUp does so by retaining the existing
+page size, scaling pages down.
+@arg {pdf} pdf PDF document
+@arg {range} range page range */
+function twoUp(pdf, range) {}
 
-/** Impose a document two up. twoUpStack does so by doubling the page size,
-to fit two pages on one.
-@arg {pdf} pdf PDF document */
-function twoUpStack(pdf) {}
+/** Imposes the pages in the range two up. The range must be contiguous and in
+order, and other pages are left alone. twoUpStack does so by doubling the page
+size, to fit two pages on one.
+@arg {pdf} pdf PDF document
+@arg {range} range page range */
+function twoUpStack(pdf, range) {}
 
 /** Adds a blank page before each page in the given range.
 @arg {pdf} pdf PDF document
@@ -1146,6 +1218,37 @@ in the range. It can later be applied with redactApply. overlay_text, if not
 @arg {font} font
 @arg {number} fontsize */
 function addRedactionAnnotation(pdf, range, minx, miny, maxx, maxy, overlay_text, font, fontsize) {}
+
+/** addRedactionAnnotationExtended(pdf, range, minx, miny, maxx, maxy, fill_r,
+fill_g, fill_b, outline_r, outline_g, outline_b, opacity, overlay_text, text_r,
+text_g, text_b, justification, repeat, auto_size, font, fontsize) is as
+addRedactionAnnotation, but also sets the colour and opacity of the area once
+redacted, the colour of the outline shown before redaction, and the colour and
+justification of the overlay text, whether it is repeated to fill the area, and
+whether its size is chosen to fit (fontsize is then ignored).
+@arg {pdf} pdf
+@arg {range} range
+@arg {number} minx
+@arg {number} miny
+@arg {number} maxx
+@arg {number} maxy
+@arg {number} fill_r
+@arg {number} fill_g
+@arg {number} fill_b
+@arg {number} outline_r
+@arg {number} outline_g
+@arg {number} outline_b
+@arg {number} opacity
+@arg {string} overlay_text
+@arg {number} text_r
+@arg {number} text_g
+@arg {number} text_b
+@arg {justification} justification
+@arg {boolean} repeat
+@arg {boolean} auto_size
+@arg {font} font
+@arg {number} fontsize */
+function addRedactionAnnotationExtended(pdf, range, minx, miny, maxx, maxy, fill_r, fill_g, fill_b, outline_r, outline_g, outline_b, opacity, overlay_text, text_r, text_g, text_b, justification, repeat, auto_size, font, fontsize) {}
 
 // CHAPTER 11. Document Information and Metadata
 
@@ -1537,11 +1640,14 @@ var useOutlines = 1;
 /** Use thumbs */
 var useThumbs = 2;
 
+/** Full screen */
+var fullScreen = 3;
+
 /** Use OC */
-var useOC = 3;
+var useOC = 4;
 
 /** Use attachments */
-var useAttachments = 4;
+var useAttachments = 5;
 
 /** Sets the page mode for a document.
 @arg {pdf} pdf PDF document
@@ -1631,7 +1737,8 @@ number.
 function openAtPage(pdf, fit, pagenumber) {}
 
 /** openAtPageCustom(pdf, s) sets the PDF to open at the destination described by
-the string.
+the string, e.g "[3 /Fit]". The page may be any page range describing a single
+page, including a page label e.g "[[iii] /Fit]".
 @arg {pdf} pdf
 @arg {string} s */
 function openAtPageCustom(pdf, s) {}
@@ -1733,8 +1840,19 @@ the document-level one.
 @arg {pdf} pdf */
 function removeAllMetadata(pdf) {}
 
-/** addPageLabelsJSON(pdf, data) adds page labels given in the JSON format used by
-"cpdf -print-page-labels-json".
+/** extractAllMetadata(pdf, directory) writes every metadata stream in the document
+to a file in the given directory.
+@arg {pdf} pdf
+@arg {string} directory */
+function extractAllMetadata(pdf, directory) {}
+
+/** getPageLabelsJSON(pdf) returns the page labels in JSON format.
+@arg {pdf} pdf
+@return {Uint8Array} */
+function getPageLabelsJSON(pdf) {}
+
+/** addPageLabelsJSON(pdf, data) adds page labels given in the JSON format returned
+by getPageLabelsJSON.
 @arg {pdf} pdf
 @arg {Uint8Array} data */
 function addPageLabelsJSON(pdf, data) {}
@@ -1863,25 +1981,29 @@ if inline is true.
 @return {Uint8Array} */
 function imagesJSON(pdf, inline) {}
 
-/** extractImages(pdf, range, output_spec, merge_masks, inline) extracts the images
+/** extractImages(pdf, range, output_spec, merge_masks, inline, raw) extracts the images
 on pages in the range to files. output_spec is as for cpdf's -extract-images
 -o, e.g "out/image%%%" to number them. If merge_masks is true, soft masks are
 combined with their images. If inline is true, inline images are extracted too.
+If raw is true, images which cannot be extracted directly are written as .pnm
+files, rather than converted to .png.
 @arg {pdf} pdf
 @arg {range} range
 @arg {string} output_spec
 @arg {boolean} merge_masks
-@arg {boolean} inline */
-function extractImages(pdf, range, output_spec, merge_masks, inline) {}
+@arg {boolean} inline
+@arg {boolean} raw */
+function extractImages(pdf, range, output_spec, merge_masks, inline, raw) {}
 
-/** extractSingleImage(pdf, objnum, filename, merge_masks) extracts the image with
-the given object number (as returned by imagesJSON) to the given file (without
-extension).
+/** extractSingleImage(pdf, objnum, filename, merge_masks, raw) extracts the image
+with the given object number (as returned by imagesJSON) to the given file
+(without extension). The merge_masks and raw arguments are as for extractImages.
 @arg {pdf} pdf
 @arg {number} objnum
 @arg {string} filename
-@arg {boolean} merge_masks */
-function extractSingleImage(pdf, objnum, filename, merge_masks) {}
+@arg {boolean} merge_masks
+@arg {boolean} raw */
+function extractSingleImage(pdf, objnum, filename, merge_masks, raw) {}
 
 /** processImages(pdf, range, jpeg_quality, jpeg_quality_lossless,
 jpeg2000_quality_lossless, onebppmethod, dpi_threshold, resample_factor,
@@ -1906,25 +2028,42 @@ ImageMagick for most operations, and jbig2enc for JBIG2; see setToolPath.
 @arg {boolean} force */
 function processImages(pdf, range, jpeg_quality, jpeg_quality_lossless, jpeg2000_quality_lossless, onebppmethod, dpi_threshold, resample_factor, jpeg_to_jpeg_scale, jpeg_to_jpeg_dpi, force) {}
 
-/** rasterize(pdf, range, device, resolution) replaces pages in the range with
-images of themselves, using Ghostscript. device is a Ghostscript device, e.g
-"png16m", "png16malpha", "pnggray", "pngmono", "jpeg", "jpeggray". Resolution
-is in dpi.
+/** rasterize(pdf, range, device, resolution, annots, antialias, downsample,
+jpeg_quality, remake) replaces pages in the range with images of themselves,
+using Ghostscript. device is a Ghostscript device, e.g "png16m", "png16malpha",
+"pnggray", "pngmono", "jpeg", "jpeggray". Resolution is in dpi. If annots is
+true, annotations are rasterized too. If antialias is true (as is usual), the
+result is antialiased. If downsample is true, a better but slower method of
+antialiasing is used. jpeg_quality (0..100, usually 75) applies to the JPEG
+devices. If remake is true, a new PDF is built from the images, so that nothing
+else from the original remains.
 @arg {pdf} pdf
 @arg {range} range
 @arg {string} device
-@arg {number} resolution */
-function rasterize(pdf, range, device, resolution) {}
+@arg {number} resolution
+@arg {boolean} annots
+@arg {boolean} antialias
+@arg {boolean} downsample
+@arg {number} jpeg_quality
+@arg {boolean} remake */
+function rasterize(pdf, range, device, resolution, annots, antialias, downsample, jpeg_quality, remake) {}
 
-/** outputImages(pdf, range, output_spec, device, resolution) renders pages in the
-range to image files using Ghostscript. output_spec is as for cpdf's
--output-image -o, e.g "out/page%%%.png".
+/** outputImages(pdf, range, output_spec, device, resolution, box, annots,
+antialias, downsample, jpeg_quality) renders pages in the range to image files
+using Ghostscript. output_spec is as for cpdf's -output-image -o, e.g
+"out/page%%%.png". The box, e.g "/TrimBox", is the part of the page to render, or
+"" for the default. Other arguments are as for rasterize.
 @arg {pdf} pdf
 @arg {range} range
 @arg {string} output_spec
 @arg {string} device
-@arg {number} resolution */
-function outputImages(pdf, range, output_spec, device, resolution) {}
+@arg {number} resolution
+@arg {string} box
+@arg {boolean} annots
+@arg {boolean} antialias
+@arg {boolean} downsample
+@arg {number} jpeg_quality */
+function outputImages(pdf, range, output_spec, device, resolution, box, annots, antialias, downsample, jpeg_quality) {}
 
 // CHAPTER 14. Fonts.
 
@@ -2000,13 +2139,10 @@ function getFontTable(pdf, pagenumber, fontname) {}
 
 // CHAPTER 15. PDF and JSON
 
-/** Set the JSON output format. If true, the newer UTF8 format is used. Default:
-false.
-@arg {boolean} b */
-function jsonUTF8(b) {}
 /** Outputs a PDF in JSON format to the given filename. If parse_content is
 true, page content is parsed. If no_stream_data is true, all stream data is
 suppressed entirely. If decompress_streams is true, streams are decompressed.
+Strings are written in UTF8 where possible, as {"U": "..."}.
 @arg {string} filename file name
 @arg {boolean} parse_content parse page content
 @arg {boolean} no_stream_data suppress stream data
@@ -2032,12 +2168,16 @@ function fromJSON(filename) {}
 @return {pdf} PDF document */
 function fromJSONMemory(data) {}
 
-/** pageContentJSON(pdf, range) returns the content of pages in the range,
-interpreted, as JSON.
+/** pageContentJSON(pdf, range, graphics, text, images) returns the content of pages
+in the range, interpreted, as JSON. Vector graphics, text and images are included
+only if the respective argument is true.
 @arg {pdf} pdf
 @arg {range} range
+@arg {boolean} graphics
+@arg {boolean} text
+@arg {boolean} images
 @return {Uint8Array} */
-function pageContentJSON(pdf, range) {}
+function pageContentJSON(pdf, range, graphics, text, images) {}
 
 // CHAPTER 16. Optional Content Groups
 
@@ -2151,12 +2291,12 @@ textToPDFPaper, but reading the text from memory.
 @return {pdf} */
 function textToPDFPaperMemory(papersize, font, fontsize, r, g, b, margin, data) {}
 
-/** fromPNG(filename) builds a PDF from a non-interlaced non-transparent PNG.
+/** fromPNG(filename) builds a PDF from a PNG.
 @arg {string} filename
 @return {pdf} */
 function fromPNG(filename) {}
 
-/** fromPNGMemory(d) builds a PDF from a non-interlaced non-transparent PNG.
+/** fromPNGMemory(d) builds a PDF from a PNG.
 @arg {Uint8Array} d
 @return {pdf} */
 function fromPNGMemory(d) {}
@@ -2170,6 +2310,30 @@ function fromJPEG(filename) {}
 @arg {Uint8Array} d
 @return {pdf} */
 function fromJPEGMemory(d) {}
+
+/** fromJPEG2000(filename) builds a PDF from a JPEG2000.
+@arg {string} filename
+@return {pdf} */
+function fromJPEG2000(filename) {}
+
+/** fromJPEG2000Memory(d) builds a PDF from a JPEG2000.
+@arg {Uint8Array} d
+@return {pdf} */
+function fromJPEG2000Memory(d) {}
+
+/** fromJBIG2(filename, globalfilename) builds a PDF from a JBIG2 fragment, such as
+is produced by jbig2enc, and the global stream it uses, or "" if there is none.
+@arg {string} filename
+@arg {string} globalfilename
+@return {pdf} */
+function fromJBIG2(filename, globalfilename) {}
+
+/** fromJBIG2Memory(d, globaldata) is the same, but from memory. If there is no
+global stream, globaldata may be null or omitted.
+@arg {Uint8Array} d
+@arg {Uint8Array} globaldata
+@return {pdf} */
+function fromJBIG2Memory(d, globaldata) {}
 
 /** blankDocumentPDFUA(subformat, title, papersize, pages) creates a blank PDF/UA
 document of the given subformat with the given title, paper size and number of
@@ -2203,15 +2367,20 @@ range.
 @arg {range} range */
 function drawEnd(pdf, range) {}
 
-/** drawEndExtended(pdf, range, underneath, bates, filename) is the same as
-drawEnd, but provides the special parameters which may be required when using
-drawSText.
+/** drawEndExtended(pdf, range, struct_tree, underneath, bates, bates_pad_to,
+filename) is the same as drawEnd, but with extra features. struct_tree builds a
+structure tree, for a new PDF/UA file made with blankDocumentPDFUA. When drawing
+on any other file, what is drawn is instead marked as an artifact. underneath
+draws under, rather than over, the existing content. bates, bates_pad_to (0 for
+no padding) and filename are used by the special parameters of drawSText.
 @arg {pdf} pdf
 @arg {range} range
+@arg {boolean} struct_tree
 @arg {boolean} underneath
 @arg {number} bates
+@arg {number} bates_pad_to
 @arg {string} filename */
-function drawEndExtended(pdf, range, underneath, bates, filename) {}
+function drawEndExtended(pdf, range, struct_tree, underneath, bates, bates_pad_to, filename) {}
 
 /** drawRect(a, b, c, d) adds a rectangle to the current path.
 @arg {number} a
@@ -2449,13 +2618,25 @@ name.
 @arg {Uint8Array} b */
 function drawJPEGMemory(a, b) {}
 
-/** drawPNG(a, b) loads a non-interlaced non-transparent PNG from the given file,
+/** drawJPEG2000(name, filename) loads a JPEG2000 from the given file, storing it
+under the given name.
+@arg {string} a
+@arg {string} b */
+function drawJPEG2000(a, b) {}
+
+/** drawJPEG2000Memory(name, data) loads a JPEG2000 from memory, storing it under
+the given name.
+@arg {string} a
+@arg {Uint8Array} b */
+function drawJPEG2000Memory(a, b) {}
+
+/** drawPNG(a, b) loads a PNG from the given file,
 storing it under the given name.
 @arg {string} a
 @arg {string} b */
 function drawPNG(a, b) {}
 
-/** drawPNGMemory(name, data) loads a non-interlaced non-transparent PNG from
+/** drawPNGMemory(name, data) loads a PNG from
 memory, storing it under the given name.
 @arg {string} a
 @arg {Uint8Array} b */
@@ -2528,6 +2709,79 @@ function drawNL() {}
 /** drawNewPage() moves to the next page, creating it if necessary, and setting the
 range to just that new page. */
 function drawNewPage() {}
+
+/** drawPara(justification, width, text) draws a paragraph of text, split into lines
+to fit the given width in points. Like drawText, it must be in a text section.
+@arg {justification} justification
+@arg {number} width
+@arg {string} text */
+function drawPara(justification, width, text) {}
+
+/** drawParas(indent, justification, width, text) draws several paragraphs,
+separated in the text by newlines. The first line of each, other than the first
+paragraph, is indented by the given number of points.
+@arg {number} indent
+@arg {justification} justification
+@arg {number} width
+@arg {string} text */
+function drawParas(indent, justification, width, text) {}
+
+/** drawTag(tag) begins a structure item, e.g "H1". Everything drawn before
+drawEndTag() is its content. This and the following functions add structure
+information when drawing on a new PDF/UA document. Use drawEndExtended with its
+struct_tree argument true.
+@arg {string} tag */
+function drawTag(tag) {}
+
+/** drawEndTag() ends a structure item. */
+function drawEndTag() {}
+
+/** drawSTag(tag) begins a structure branch, e.g "Sect". Items and branches begun
+before drawEndSTag() are its children.
+@arg {string} tag */
+function drawSTag(tag) {}
+
+/** drawEndSTag() ends a structure branch. */
+function drawEndSTag() {}
+
+/** drawAutoTags(b) sets whether paragraphs and figures are tagged automatically
+from now on. Default for each drawing: true.
+@arg {boolean} b */
+function drawAutoTags(b) {}
+
+/** drawArtifact() begins an artifact: content which is not part of the logical
+structure, such as a page number. drawEndArtifact() ends it. */
+function drawArtifact() {}
+
+/** drawEndArtifact() ends an artifact. */
+function drawEndArtifact() {}
+
+/** drawAutoArtifacts(b) sets whether content which has not been tagged is marked as
+an artifact automatically, throughout the drawing. Default for each drawing:
+true.
+@arg {boolean} b */
+function drawAutoArtifacts(b) {}
+
+/** drawEltInfo(key, json) adds an entry to the structure elements which follow,
+until drawEndEltInfo(key). The value is in CPDFJSON format. For example, key
+"Alt" and value '{"U": "A cat"}' for alternate text.
+@arg {string} key
+@arg {string} json */
+function drawEltInfo(key, json) {}
+
+/** drawEndEltInfo(key) stops adding the entry with the given key.
+@arg {string} key */
+function drawEndEltInfo(key) {}
+
+/** drawNamespace(namespace) sets the namespace of the structure elements which
+follow: "PDF", "PDF2" or a URL.
+@arg {string} namespace */
+function drawNamespace(namespace) {}
+
+/** drawRoleMap(rolemap) sets the role map for the drawing, e.g "/S1 /H1 /S2 /H2" to
+map S1 to H1 and S2 to H2.
+@arg {string} rolemap */
+function drawRoleMap(rolemap) {}
 // CHAPTER 19. Miscellaneous
 
 /** Removes images on the given pages, replacing them with crossed boxes if
@@ -2537,10 +2791,12 @@ function drawNewPage() {}
 @arg {boolean} boxes replace with crossed boxes */
 function draft(pdf, range, boxes) {}
 
-/** Removes all text from the given pages in a given document.
+/** Removes all text from the given pages in a given document. If only_invisible is
+true, just invisible text, such as that added to a scan by OCR, is removed.
 @arg {pdf} pdf PDF document
-@arg {range} range page range */
-function removeAllText(pdf, range) {}
+@arg {range} range page range
+@arg {boolean} only_invisible remove only invisible text */
+function removeAllText(pdf, range, only_invisible) {}
 
 /** Blackens all text on the given pages.
 @arg {pdf} pdf PDF document
@@ -2627,6 +2883,19 @@ function replaceDictEntrySearch(pdf, key, newval, searchterm) {}
 @arg {pdf} pdf PDF document
 @arg {range} range page range */
 function removeClipping(pdf, range) {}
+
+/** joinContentStreams(pdf, range) joins the content streams of each page in the
+range into one.
+@arg {pdf} pdf
+@arg {range} range */
+function joinContentStreams(pdf, range) {}
+
+/** checkTransparency(pdf, range) returns the page numbers of those pages in the
+range which contain transparency.
+@arg {pdf} pdf
+@arg {range} range
+@return {number[]} */
+function checkTransparency(pdf, range) {}
 
 /** removeJavaScript(pdf) removes all JavaScript.
 @arg {pdf} pdf */
@@ -2782,6 +3051,15 @@ Defaults: all "leave".
 @arg {string} links
 @arg {string} structure */
 function redactSetLinkSpecs(bookmarks, links, structure) {}
+
+/** redactPreset(presets) changes several settings at once. It takes one or more of
+these, separated by commas: "all-content" removes images, inline images, vectors
+and annotations which touch the redacted area; "all-content-scan" does the same,
+but chops images, for scanned documents; "process-metadata" removes bookmarks
+and links to the redacted area, and the innermost structure tree elements of
+redacted content; "sanitize" is the same as redactSetSanitize(true).
+@arg {string} presets */
+function redactPreset(presets) {}
 
 /** redactSetAppearance(show, r, g, b, outline, opacity, linewidth, underneath)
 sets whether and how redacted areas are drawn: colour, whether outlined (with

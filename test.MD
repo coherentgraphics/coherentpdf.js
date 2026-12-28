@@ -17,3 +17,7 @@ Expected test output differences compared with other cpdflib implementations
     +Contains 230 bytes of data
 
     Difference in floating point maths.
+
+4.  +result is NULL = 1, n = 0
+
+    In JavaScript, splitMax raises an exception instead of returning NULL.

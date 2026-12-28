@@ -2,6 +2,42 @@ Next version (unreleased) - API breaking changes
 
 o Brought up to date with cpdf and camlpdf, breaking the API.
 
+Changes to existing functions:
+
+o jsonUTF8 removed - JSON output is now always UTF8
+o impose, twoUp and twoUpStack have a new range argument
+o squeezeInMemory has new pagedata and reprocess arguments
+o removeAllText has a new only_invisible argument
+o extractImages and extractSingleImage have a new raw argument
+o rasterize has new annots, antialias, downsample, jpeg_quality and remake arguments
+o outputImages has new box, annots, antialias, downsample and jpeg_quality arguments
+o pageContentJSON has new graphics, text and images arguments
+o drawEndExtended has new struct_tree and bates_pad_to arguments
+o fullScreen added to page modes, so useOC and useAttachments change value
+o combinePages makes pages upright first
+o textWidth works with any font, and includes kerning
+o Splitting removes the structure tree, and merging and selecting pages do not
+  process it, unless setProcessStructTrees is set
+
+New functions:
+
+o setKern, setPrerotate, setCreateXMP
+o splitMax, spray
+o getUserUnits, setUserUnits
+o addRedactionAnnotationExtended, redactPreset
+o getPageLabelsJSON, extractAllMetadata
+o fromJPEG2000, fromJBIG2, drawJPEG2000 and their Memory versions
+o drawPara, drawParas
+o drawTag, drawSTag, drawAutoTags, drawArtifact, drawAutoArtifacts, drawEltInfo
+  and their End versions, drawNamespace, drawRoleMap
+o joinContentStreams, checkTransparency
+
+Fixes:
+
+o getTitleXMP returned the title from the document information dictionary
+o removePageComments and redaction with sanitize also process form XObjects,
+  patterns and Type 3 glyphs
+
 2.7 (August 2024)
 
 o Feature update to 2.7
